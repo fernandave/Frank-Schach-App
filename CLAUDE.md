@@ -26,7 +26,7 @@ npm-Workspaces-Monorepo:
 ## Konventionen und Fallstricke
 
 - **Zeit immer als Unix-Millisekunden** speichern. Chess.com liefert Sekunden, Lichess Millisekunden. Umrechnen nur in den Clients.
-- **Lichess-Rating-Verlauf:** Punkte sind `[Jahr, Monat, Tag, Rating]`, **Monat 0-basiert**. Die Namen entsprechen den Perf-Schlüsseln (`bullet`, `puzzle`, …). Lichess liefert gelegentlich vorübergehend `[]`. Dann warnen, nichts löschen.
+- **Lichess-Rating-Verlauf:** Punkte sind `[Jahr, Monat, Tag, Rating]`, **Monat 0-basiert**. Die Namen entsprechen den Perf-Schlüsseln (`bullet`, `puzzle`, …). Beobachtet: Lichess lieferte teils `[]` (HTTP 200), obwohl Partien existieren. Dann warnen, nichts löschen. Ein Live-Sync mit gespeicherten Lichess-Verlaufspunkten ist noch nicht verifiziert (vor Phase 2 prüfen).
 - **Chess.com:** Benutzername in URLs kleinschreiben. Stats-Schlüssel explizit mappen (`chess_bullet|blitz|rapid|daily`). `tactics`/`puzzle_rush` haben andere Formate. Nie parallele Anfragen.
 - **Lichess-Perfs** mit `games === 0` ausblenden, `prov: true` als vorläufig markieren.
 - **Secrets und persönliche Daten:** Token, Benutzernamen und Kontakt-E-Mail nur in `.env` (gitignored). Nie ins Frontend, nie in Code, Tests, Fixtures oder Doku. Fixtures in `apps/server/test/fixtures` sind handgeschrieben bzw. anonymisiert (`TestSpieler`).

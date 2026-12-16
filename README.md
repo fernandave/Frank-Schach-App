@@ -102,7 +102,8 @@ schach-app/
 | „Backend antwortet mit HTTP 500“ / „Läuft das Backend?“ | Läuft `npm run dev` noch? Schau ins Terminal nach Fehlermeldungen. |
 | „Nicht gefunden (404) … stimmt der Benutzername?“ | Benutzername in der `.env` prüfen und Server neu starten. |
 | „Rate-Limit erreicht (429)“ | Ein paar Minuten warten und erneut synchronisieren. |
-| „Lichess hat einen leeren Rating-Verlauf geliefert“ | Lichess liefert den Verlauf manchmal vorübergehend leer. Später erneut synchronisieren, gespeicherte Daten bleiben erhalten. |
+| Sync scheint eine Minute zu hängen | Lichess hat ein Rate-Limit (429) gemeldet, die App wartet wie empfohlen 60 Sekunden und versucht es dann noch einmal. |
+| „Lichess hat einen leeren Rating-Verlauf geliefert“ | Lichess hat den Verlauf leer zurückgegeben, obwohl Partien existieren. Später erneut synchronisieren, gespeicherte Daten bleiben erhalten. |
 | Änderungen an der `.env` wirken nicht | Server neu starten (`Strg + C`, dann `npm run dev`). |
 | `fetch failed` hinter einem Firmen-Proxy | Node 22.21+ mit `NODE_USE_ENV_PROXY=1 npm run dev` starten, damit Node die Proxy-Variablen beachtet. |
 

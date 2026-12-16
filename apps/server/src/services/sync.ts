@@ -65,12 +65,12 @@ export async function syncLichess(db: Db, client: LichessClient, username: strin
   const points = lichessHistoryToPoints(history);
   const newRatingPoints = saveRatingPoints(db, 'lichess', points);
 
-  // Lichess liefert gelegentlich vorübergehend einen leeren Verlauf ("[]"),
-  // obwohl Partien existieren. Gespeicherte Daten bleiben dann einfach erhalten.
+  // Beobachtet: Lichess antwortete teils mit einem leeren Verlauf ("[]", HTTP 200),
+  // obwohl Partien existieren. Gespeicherte Daten bleiben dann erhalten; wir warnen nur.
   const hasRatedGames = mapLichessPerfs(user).some((r) => (r.games ?? 0) > 0);
   const warnings =
     points.length === 0 && hasRatedGames
-      ? ['Lichess hat einen leeren Rating-Verlauf geliefert (meist vorübergehend). Bitte später erneut synchronisieren.']
+      ? ['Lichess hat einen leeren Rating-Verlauf geliefert, obwohl Partien existieren. Bitte später erneut synchronisieren.']
       : undefined;
   return { platform: 'lichess', ok: true, newRatingPoints, ...(warnings && { warnings }) };
 }
