@@ -37,7 +37,7 @@ cp .env.example .env        # Windows (PowerShell): Copy-Item .env.example .env
 | `CHESSCOM_USERNAME` | Dein Chess.com-Benutzername |
 | `LICHESS_USERNAME` | Dein Lichess-Benutzername |
 | `CONTACT_EMAIL` | Eine Kontaktadresse. Sie wird im User-Agent der API-Anfragen mitgeschickt, damit Chess.com/Lichess sich bei Problemen melden können, statt dich zu sperren. |
-| `LICHESS_TOKEN` | *Optional in Phase 1.* Persönliches Lichess-Token mit dem Scope `puzzle:read`, erst für das Puzzle-Dashboard nötig. [Hier erstellen](https://lichess.org/account/oauth/token/create?scopes[]=puzzle:read). |
+| `LICHESS_TOKEN` | *Empfohlen.* Persönliches Lichess-Token mit dem Scope `puzzle:read`. Ohne Token lieferte Lichess im Test den Rating-Verlauf teils leer. Für das Puzzle-Dashboard ist es Pflicht. [Hier erstellen](https://lichess.org/account/oauth/token/create?scopes[]=puzzle:read). |
 
 > 🔒 Die `.env` steht in `.gitignore` und wird **nie** eingecheckt. Das Token wird nur vom Backend benutzt und nie an den Browser geschickt.
 
@@ -103,7 +103,7 @@ schach-app/
 | „Nicht gefunden (404) … stimmt der Benutzername?“ | Benutzername in der `.env` prüfen und Server neu starten. |
 | „Rate-Limit erreicht (429)“ | Ein paar Minuten warten und erneut synchronisieren. |
 | Sync scheint eine Minute zu hängen | Lichess hat ein Rate-Limit (429) gemeldet, die App wartet wie empfohlen 60 Sekunden und versucht es dann noch einmal. |
-| „Lichess hat einen leeren Rating-Verlauf geliefert“ | Lichess hat den Verlauf leer zurückgegeben, obwohl Partien existieren. Später erneut synchronisieren, gespeicherte Daten bleiben erhalten. |
+| „Lichess hat einen leeren Rating-Verlauf geliefert“ | `LICHESS_TOKEN` in der `.env` eintragen (ohne Token kam der Verlauf im Test leer zurück) und erneut synchronisieren. Gespeicherte Daten bleiben erhalten. |
 | Änderungen an der `.env` wirken nicht | Server neu starten (`Strg + C`, dann `npm run dev`). |
 | `fetch failed` hinter einem Firmen-Proxy | Node 22.21+ mit `NODE_USE_ENV_PROXY=1 npm run dev` starten, damit Node die Proxy-Variablen beachtet. |
 

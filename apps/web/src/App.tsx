@@ -87,7 +87,7 @@ export function App() {
 
       {data && !data.lichessTokenConfigured && (
         <p className="hint">
-          Hinweis: Kein Lichess-Token hinterlegt. Für die Ratings ist das nicht nötig, erst später für das Puzzle-Dashboard.
+          Hinweis: Kein Lichess-Token hinterlegt. Ohne Token liefert Lichess den Rating-Verlauf teils leer, und das Puzzle-Dashboard braucht es.
         </p>
       )}
     </main>

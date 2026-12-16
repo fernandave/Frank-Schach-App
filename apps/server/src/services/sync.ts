@@ -70,7 +70,7 @@ export async function syncLichess(db: Db, client: LichessClient, username: strin
   const hasRatedGames = mapLichessPerfs(user).some((r) => (r.games ?? 0) > 0);
   const warnings =
     points.length === 0 && hasRatedGames
-      ? ['Lichess hat einen leeren Rating-Verlauf geliefert, obwohl Partien existieren. Bitte später erneut synchronisieren.']
+      ? ['Lichess hat einen leeren Rating-Verlauf geliefert, obwohl Partien existieren. Ist LICHESS_TOKEN in der .env gesetzt? Sonst später erneut synchronisieren.']
       : undefined;
   return { platform: 'lichess', ok: true, newRatingPoints, ...(warnings && { warnings }) };
 }
