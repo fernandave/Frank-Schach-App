@@ -1,0 +1,19 @@
+{
+  "id": "testspieler",
+  "username": "TestSpieler",
+  "url": "https://lichess.org/@/TestSpieler",
+  "createdAt": 1600000000000,
+  "seenAt": 1700000000000,
+  "perfs": {
+    "ultraBullet": { "games": 1, "rating": 1300, "rd": 300, "prog": 0, "prov": true },
+    "bullet": { "games": 500, "rating": 1500, "rd": 50, "prog": 10 },
+    "blitz": { "games": 400, "rating": 1700, "rd": 55, "prog": -5 },
+    "rapid": { "games": 150, "rating": 1850, "rd": 60, "prog": 12 },
+    "classical": { "games": 0, "rating": 1500, "rd": 500, "prog": 0, "prov": true },
+    "correspondence": { "games": 0, "rating": 1500, "rd": 500, "prog": 0, "prov": true },
+    "puzzle": { "games": 600, "rating": 2000, "rd": 75, "prog": 0 },
+    "storm": { "runs": 100, "score": 40 },
+    "racer": { "runs": 10, "score": 50 }
+  },
+  "count": { "all": 1050, "rated": 1000, "draw": 40, "loss": 500, "win": 510 }
+}

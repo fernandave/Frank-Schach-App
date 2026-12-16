@@ -1,0 +1,1 @@
+{ "player_id": 1, "@id": "https://api.chess.com/pub/player/testspieler", "url": "https://www.chess.com/member/TestSpieler", "username": "testspieler", "followers": 0, "country": "https://api.chess.com/pub/country/DE", "last_online": 1700000300, "joined": 1600000000, "status": "basic", "is_streamer": false, "verified": false }
