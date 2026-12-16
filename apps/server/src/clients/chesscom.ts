@@ -8,8 +8,10 @@
  * Achtung: Zeitstempel kommen hier in Unix-SEKUNDEN und werden beim Mappen
  * in Millisekunden umgerechnet.
  */
-import type { CurrentRating, TimeClass } from '@schach/shared';
+import type { CurrentRating, GameResult, PieceColor, TimeClass } from '@schach/shared';
 import type { HttpClient } from '../lib/http.js';
+import type { GameRow } from '../db/schema.js';
+import { chesscomOpeningName, pgnHeader } from '../lib/openings.js';
 
 const BASE = 'https://api.chess.com/pub';
 
@@ -103,6 +105,86 @@ export function chesscomStatsToPoints(stats: ChesscomStats): RatingPoint[] {
   return points;
 }
 
+// --- Partien (Monatsarchive) -------------------------------------------------
+
+interface ChesscomGamePlayer {
+  username: string;
+  rating: number;
+  /** "win" oder ein Grund wie "checkmated", "agreed", "timeout", ... */
+  result: string;
+}
+
+/** Eine Partie aus /games/{YYYY}/{MM}. */
+export interface ChesscomGame {
+  url: string;
+  uuid?: string;
+  pgn?: string;
+  end_time: number; // Sekunden
+  rated: boolean;
+  time_class: string;
+  /** "chess" = Standard; "chess960", "bughouse", ... werden ignoriert. */
+  rules: string;
+  eco?: string;
+  white: ChesscomGamePlayer;
+  black: ChesscomGamePlayer;
+}
+
+/** Ergebnis-Codes, die ein Remis bedeuten (alles außer "win" und diesen ist eine Niederlage). */
+const DRAW_RESULTS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
+
+const GAME_TIME_CLASSES: Record<string, TimeClass> = {
+  bullet: 'bullet',
+  blitz: 'blitz',
+  rapid: 'rapid',
+  daily: 'daily',
+};
+
+export function chesscomResult(code: string): GameResult {
+  if (code === 'win') return 'win';
+  return DRAW_RESULTS.has(code) ? 'draw' : 'loss';
+}
+
+/**
+ * Wandelt eine Chess.com-Partie in eine Zeile der games-Tabelle um.
+ * Gibt null zurück für Varianten, unbekannte Zeitkontrollen oder Partien
+ * ohne den eigenen Benutzer.
+ */
+export function mapChesscomGame(game: ChesscomGame, username: string): GameRow | null {
+  if (game.rules !== 'chess') return null;
+  const timeClass = GAME_TIME_CLASSES[game.time_class];
+  if (!timeClass) return null;
+  const me = normalizeChesscomUsername(username);
+  let color: PieceColor;
+  if (game.white.username.toLowerCase() === me) color = 'white';
+  else if (game.black.username.toLowerCase() === me) color = 'black';
+  else return null;
+  const mine = game[color];
+  const theirs = game[color === 'white' ? 'black' : 'white'];
+
+  return {
+    id: `chesscom:${game.uuid ?? game.url}`,
+    platform: 'chesscom',
+    playedAt: game.end_time * 1000,
+    timeClass,
+    rated: game.rated,
+    color,
+    result: chesscomResult(mine.result),
+    myRating: mine.rating ?? null,
+    opponent: theirs.username,
+    opponentRating: theirs.rating ?? null,
+    eco: pgnHeader(game.pgn, 'ECO'),
+    openingName: chesscomOpeningName(game.eco ?? pgnHeader(game.pgn, 'ECOUrl')),
+    pgn: game.pgn ?? null,
+    url: game.url,
+  };
+}
+
+/** Liest "YYYY/MM" aus einer Archiv-URL (…/games/2025/03), sonst null. */
+export function archiveMonth(url: string): string | null {
+  const match = /\/games\/(\d{4})\/(\d{2})$/.exec(url);
+  return match ? `${match[1]}/${match[2]}` : null;
+}
+
 // --- API-Aufrufe -------------------------------------------------------------
 
 export class ChesscomClient {
@@ -116,11 +198,18 @@ export class ChesscomClient {
     return this.http.getJson(`${BASE}/player/${encodeURIComponent(normalizeChesscomUsername(username))}/stats`);
   }
 
-  /** Liste der Monatsarchive (URLs). Wird ab Phase 2 für den Partie-Import genutzt. */
+  /** Liste der Monatsarchive (URLs), älteste zuerst. */
   async getArchiveUrls(username: string): Promise<string[]> {
     const res = await this.http.getJson<{ archives: string[] }>(
       `${BASE}/player/${encodeURIComponent(normalizeChesscomUsername(username))}/games/archives`,
     );
     return res.archives;
+  }
+
+  /** Alle Partien eines Monatsarchivs. Nur URLs der Chess.com-API sind erlaubt. */
+  async getArchiveGames(archiveUrl: string): Promise<ChesscomGame[]> {
+    if (!archiveUrl.startsWith(`${BASE}/`)) throw new Error(`Unerwartete Archiv-URL: ${archiveUrl}`);
+    const res = await this.http.getJson<{ games: ChesscomGame[] }>(archiveUrl);
+    return res.games ?? [];
   }
 }

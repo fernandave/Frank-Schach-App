@@ -11,8 +11,9 @@
  * - Im Rating-Verlauf ist ein Punkt [Jahr, Monat, Tag, Rating] und der
  *   MONAT IST 0-BASIERT (0 = Januar), wie bei JavaScripts Date.
  */
-import type { CurrentRating, TimeClass } from '@schach/shared';
+import type { CurrentRating, PieceColor, TimeClass } from '@schach/shared';
 import type { HttpClient } from '../lib/http.js';
+import type { GameRow } from '../db/schema.js';
 import type { RatingPoint } from './chesscom.js';
 
 const BASE = 'https://lichess.org';
@@ -107,6 +108,92 @@ export function lichessHistoryToPoints(history: LichessRatingHistoryEntry[]): Ra
   return points;
 }
 
+// --- Partien (Export als NDJSON) ---------------------------------------------
+
+interface LichessGamePlayer {
+  user?: { name: string; id: string };
+  /** Rating VOR der Partie */
+  rating?: number;
+  ratingDiff?: number;
+  /** Gesetzt bei Partien gegen den Computer */
+  aiLevel?: number;
+}
+
+/** Eine Partie aus /api/games/user/{name} (eine Zeile im NDJSON). */
+export interface LichessGame {
+  id: string;
+  rated: boolean;
+  variant: string;
+  speed: string;
+  createdAt: number; // Millisekunden
+  lastMoveAt?: number; // Millisekunden
+  status: string;
+  players: { white: LichessGamePlayer; black: LichessGamePlayer };
+  /** Fehlt bei Remis */
+  winner?: PieceColor;
+  opening?: { eco: string; name: string; ply: number };
+  pgn?: string;
+}
+
+/** Status ohne echtes Ergebnis (abgebrochen, nie begonnen, läuft noch). */
+const NO_RESULT_STATUSES = new Set(['created', 'started', 'aborted', 'noStart', 'unknownFinish']);
+
+const SPEEDS: Record<string, TimeClass> = {
+  ultraBullet: 'ultraBullet',
+  bullet: 'bullet',
+  blitz: 'blitz',
+  rapid: 'rapid',
+  classical: 'classical',
+  correspondence: 'correspondence',
+};
+
+/** Zerlegt NDJSON (ein JSON-Objekt pro Zeile) in Objekte. Leere Zeilen werden übersprungen. */
+export function parseNdjson<T>(text: string): T[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as T);
+}
+
+/**
+ * Wandelt eine Lichess-Partie in eine Zeile der games-Tabelle um.
+ * Gibt null zurück für Varianten, abgebrochene Partien oder Partien ohne den eigenen Benutzer.
+ */
+export function mapLichessGame(game: LichessGame, username: string): GameRow | null {
+  if (game.variant !== 'standard' || NO_RESULT_STATUSES.has(game.status)) return null;
+  const timeClass = SPEEDS[game.speed];
+  if (!timeClass) return null;
+  const me = username.trim().toLowerCase();
+  let color: PieceColor;
+  if (game.players.white.user?.id === me) color = 'white';
+  else if (game.players.black.user?.id === me) color = 'black';
+  else return null;
+  const mine = game.players[color];
+  const theirs = game.players[color === 'white' ? 'black' : 'white'];
+
+  const opponent =
+    theirs.user?.name ?? (theirs.aiLevel ? `Stockfish Stufe ${theirs.aiLevel}` : 'Anonym');
+
+  return {
+    id: `lichess:${game.id}`,
+    platform: 'lichess',
+    playedAt: game.lastMoveAt ?? game.createdAt,
+    timeClass,
+    rated: game.rated,
+    color,
+    result: !game.winner ? 'draw' : game.winner === color ? 'win' : 'loss',
+    // Lichess liefert das Rating VOR der Partie; wir speichern (wie Chess.com) das danach.
+    myRating: mine.rating !== undefined ? mine.rating + (mine.ratingDiff ?? 0) : null,
+    opponent,
+    opponentRating: theirs.rating ?? null,
+    eco: game.opening?.eco ?? null,
+    openingName: game.opening?.name ?? null,
+    pgn: game.pgn?.trim() || null,
+    url: `https://lichess.org/${game.id}`,
+  };
+}
+
 // --- API-Aufrufe -------------------------------------------------------------
 
 export class LichessClient {
@@ -118,5 +205,24 @@ export class LichessClient {
 
   getRatingHistory(username: string): Promise<LichessRatingHistoryEntry[]> {
     return this.http.getJson(`${BASE}/api/user/${encodeURIComponent(username.trim())}/rating-history`);
+  }
+
+  /**
+   * Lädt alle beendeten Partien, die ab `since` (Unix-ms, bezogen auf den
+   * Partiebeginn) erstellt wurden. Ohne `since` die komplette Historie.
+   * Lichess streamt mit ca. 20–30 Partien pro Sekunde; der erste Import
+   * kann daher eine Minute oder länger dauern.
+   */
+  async getGames(username: string, since?: number): Promise<LichessGame[]> {
+    const params = new URLSearchParams({
+      opening: 'true',
+      pgnInJson: 'true',
+      clocks: 'false',
+      evals: 'false',
+      accuracy: 'false',
+    });
+    if (since !== undefined) params.set('since', String(since));
+    const url = `${BASE}/api/games/user/${encodeURIComponent(username.trim())}?${params}`;
+    return parseNdjson<LichessGame>(await this.http.getText(url, 'application/x-ndjson'));
   }
 }

@@ -1,17 +1,24 @@
 /**
- * Startseite (Phase 1): zeigt die verbundenen Accounts mit ihren aktuellen
- * Ratings und bietet einen Button zum Synchronisieren.
+ * Hauptseite mit zwei Reitern:
+ * - Übersicht: verbundene Accounts mit aktuellen Ratings
+ * - Dashboard: Verläufe, Bilanz, Farben, Eröffnungen (Phase 2)
+ * Der Sync-Button lädt Profile, Ratings und neue Partien.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AccountsResponse, SyncResult } from '@schach/shared';
 import { fetchAccounts, triggerSync } from './api';
 import { AccountCard } from './components/AccountCard';
+import { Dashboard } from './components/dashboard/Dashboard';
+
+type Tab = 'overview' | 'dashboard';
 
 export function App() {
   const [data, setData] = useState<AccountsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncResults, setSyncResults] = useState<SyncResult[] | null>(null);
+  const [tab, setTab] = useState<Tab>('dashboard');
+  const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -32,6 +39,7 @@ export function App() {
     try {
       const res = await triggerSync();
       setSyncResults(res.results);
+      setReloadKey((k) => k + 1);
       await load();
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err));
@@ -44,13 +52,19 @@ export function App() {
   const lichess = data?.accounts.find((a) => a.platform === 'lichess');
 
   return (
-    <main className="container">
+    <main className="container wide">
       <header className="header">
         <h1>♞ Schach-App</h1>
         <button className="button" onClick={handleSync} disabled={syncing}>
           {syncing ? 'Synchronisiere …' : 'Jetzt synchronisieren'}
         </button>
       </header>
+
+      {syncing && (
+        <p className="message">
+          Beim ersten Mal werden alle Partien importiert. Das kann ein bis zwei Minuten dauern, danach geht es schnell.
+        </p>
+      )}
 
       {loadError && (
         <p className="message error">
@@ -63,7 +77,9 @@ export function App() {
           {syncResults.map((r) => (
             <li key={r.platform} className={!r.ok ? 'message error' : r.warnings?.length ? 'message warn' : 'message ok'}>
               {r.platform === 'chesscom' ? 'Chess.com' : 'Lichess'}:{' '}
-              {r.ok ? `aktualisiert (${r.newRatingPoints ?? 0} neue Rating-Datenpunkte)` : r.error}
+              {r.ok
+                ? `aktualisiert (${r.newGames ?? 0} neue Partien, ${r.newRatingPoints ?? 0} neue Rating-Datenpunkte)`
+                : r.error}
               {r.warnings?.map((w) => (
                 <div key={w} className="warning">
                   ⚠ {w}
@@ -80,10 +96,22 @@ export function App() {
         </p>
       )}
 
-      <div className="grid">
-        {chesscom && <AccountCard account={chesscom} title="Chess.com" />}
-        {lichess && <AccountCard account={lichess} title="Lichess" />}
-      </div>
+      <nav className="tabs" role="tablist">
+        <button className="tab" role="tab" aria-selected={tab === 'dashboard'} onClick={() => setTab('dashboard')}>
+          Dashboard
+        </button>
+        <button className="tab" role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>
+          Aktuelle Ratings
+        </button>
+      </nav>
+
+      {tab === 'overview' && (
+        <div className="grid">
+          {chesscom && <AccountCard account={chesscom} title="Chess.com" />}
+          {lichess && <AccountCard account={lichess} title="Lichess" />}
+        </div>
+      )}
+      {tab === 'dashboard' && <Dashboard reloadKey={reloadKey} />}
 
       {data && !data.lichessTokenConfigured && (
         <p className="hint">

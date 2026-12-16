@@ -6,12 +6,21 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { AccountSummary, AccountsResponse, Platform, SyncResponse, SyncResult } from '@schach/shared';
+import {
+  TIME_CLASS_ORDER,
+  type AccountSummary,
+  type AccountsResponse,
+  type DashboardResponse,
+  type Platform,
+  type SyncResponse,
+  type SyncResult,
+} from '@schach/shared';
 import type { Db } from './db/client.js';
 import { accounts } from './db/schema.js';
 import type { ChesscomClient } from './clients/chesscom.js';
 import type { LichessClient } from './clients/lichess.js';
 import { safeSync, syncChesscom, syncLichess } from './services/sync.js';
+import { loadDashboard } from './services/dashboard.js';
 
 export interface AppDeps {
   db: Db;
@@ -29,6 +38,17 @@ const SyncBody = z
   .object({ platform: z.enum(['chesscom', 'lichess']).optional() })
   .optional()
   .nullable();
+
+/** Query-Parameter von GET /api/dashboard (kommen als Strings an). */
+const DashboardQuerySchema = z.object({
+  platform: z.enum(['all', 'chesscom', 'lichess']).default('all'),
+  timeClass: z.enum(['all', ...TIME_CLASS_ORDER] as [string, ...string[]]).default('all'),
+  days: z.coerce.number().int().positive().max(36_500).optional(),
+  ratedOnly: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+});
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { db, config } = deps;
@@ -51,6 +71,25 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       configured: { chesscom: !!config.chesscomUsername, lichess: !!config.lichessUsername },
       lichessTokenConfigured: config.lichessTokenConfigured,
     };
+  });
+
+  /**
+   * Kennzahlen für das Dashboard. Query-Parameter (alle optional):
+   * platform=all|chesscom|lichess, timeClass=all|blitz|…, days=<Zahl>, ratedOnly=true|false
+   */
+  app.get('/api/dashboard', async (req, reply): Promise<DashboardResponse | { error: string }> => {
+    const parsed = DashboardQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: 'Ungültige Filter für das Dashboard.' };
+    }
+    const q = parsed.data;
+    return loadDashboard(db, {
+      platform: q.platform as Platform | 'all',
+      timeClass: q.timeClass as DashboardResponse['availableTimeClasses'][number] | 'all',
+      days: q.days,
+      ratedOnly: q.ratedOnly,
+    });
   });
 
   /**

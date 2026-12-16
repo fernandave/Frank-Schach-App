@@ -1,0 +1,50 @@
+{
+  "games": [
+    {
+      "url": "https://www.chess.com/game/live/1001",
+      "uuid": "aaaa-0001",
+      "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[White \"TestSpieler\"]\n[Black \"Gegner1\"]\n[Result \"1-0\"]\n[ECO \"C50\"]\n[ECOUrl \"https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-4.d3\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 1-0",
+      "end_time": 1696150000,
+      "rated": true,
+      "time_class": "rapid",
+      "rules": "chess",
+      "eco": "https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-4.d3",
+      "white": { "username": "TestSpieler", "rating": 1210, "result": "win" },
+      "black": { "username": "Gegner1", "rating": 1190, "result": "resigned" }
+    },
+    {
+      "url": "https://www.chess.com/game/live/1002",
+      "uuid": "aaaa-0002",
+      "pgn": "[Event \"Live Chess\"]\n[ECO \"B20\"]\n\n1. e4 c5 1/2-1/2",
+      "end_time": 1696250000,
+      "rated": true,
+      "time_class": "blitz",
+      "rules": "chess",
+      "eco": "https://www.chess.com/openings/Sicilian-Defense-2.Nf3",
+      "white": { "username": "Gegner2", "rating": 1105, "result": "agreed" },
+      "black": { "username": "testspieler", "rating": 1100, "result": "agreed" }
+    },
+    {
+      "url": "https://www.chess.com/game/live/1003",
+      "uuid": "aaaa-0003",
+      "pgn": "[Event \"Live Chess\"]\n[ECO \"B22\"]\n\n1. e4 c5 2. c3 0-1",
+      "end_time": 1696350000,
+      "rated": false,
+      "time_class": "rapid",
+      "rules": "chess",
+      "eco": "https://www.chess.com/openings/Sicilian-Defense-Alapin-Variation-2...Nf6",
+      "white": { "username": "Gegner3", "rating": 1250, "result": "win" },
+      "black": { "username": "TestSpieler", "rating": 1205, "result": "resigned" }
+    },
+    {
+      "url": "https://www.chess.com/game/live/1004",
+      "uuid": "aaaa-0004",
+      "end_time": 1696450000,
+      "rated": true,
+      "time_class": "blitz",
+      "rules": "chess960",
+      "white": { "username": "TestSpieler", "rating": 1000, "result": "win" },
+      "black": { "username": "Gegner4", "rating": 1000, "result": "timeout" }
+    }
+  ]
+}

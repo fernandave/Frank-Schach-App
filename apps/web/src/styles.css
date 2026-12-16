@@ -162,3 +162,269 @@ h1 {
   margin-top: 4px;
   font-size: 0.875rem;
 }
+
+/* --- Phase 2: Dashboard ------------------------------------------------------
+ * Diagrammfarben: feste Zuordnung Zeitkontrolle → Farbe (die Farbe folgt der
+ * Zeitkontrolle, nicht ihrer Position). Reihenfolge und Werte stammen aus einer
+ * farbfehlsichtigkeits-geprüften Palette; im dunklen Modus eigene Stufen.
+ * Sieg/Remis/Niederlage: Blau ↔ neutrales Grau ↔ Rot.
+ */
+:root {
+  --series-bullet: #257de0;
+  --series-blitz: #f47230;
+  --series-rapid: #00b894;
+  --series-daily: #f2a600;
+  --series-classical: #ee7fac;
+  --series-puzzle: #008a17;
+  --series-ultrabullet: #6a4ce2;
+  --wdl-win: #257de0;
+  --wdl-draw: #a3a3a3;
+  --wdl-loss: #ec4647;
+  --grid: #ebe9e4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --series-bullet: #338ced;
+    --series-blitz: #e76624;
+    --series-rapid: #00a888;
+    --series-daily: #d28e05;
+    --series-classical: #e24d8b;
+    --series-puzzle: #0aac23;
+    --series-ultrabullet: #9887ef;
+    --wdl-win: #338ced;
+    --wdl-draw: #8a8f96;
+    --wdl-loss: #eb6263;
+    --grid: #33373c;
+  }
+}
+
+.container.wide {
+  max-width: 1200px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  padding: 8px 14px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 16px;
+}
+
+.filters label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.filters select {
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tile {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+
+.tile .label {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.tile .value {
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile .sub {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.card h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.chart-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 8px 0 4px;
+}
+
+.chart-tooltip {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+}
+
+.chart-tooltip .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.swatch.line {
+  height: 3px;
+  border-radius: 2px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.8rem;
+  color: var(--text);
+  margin: 4px 0 8px;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Sieg/Remis/Niederlage als gestapelter 100-%-Balken */
+.wdl {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  min-width: 80px;
+}
+
+.wdl > div {
+  height: 100%;
+}
+
+.wdl > div:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.wdl > div:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.wdl > div:only-child {
+  border-radius: 4px;
+}
+
+.wdl-rows {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px 12px;
+  font-size: 0.9rem;
+}
+
+.wdl-rows .wdl {
+  height: 20px;
+}
+
+.wdl-rows .nums {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.data-table th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.78rem;
+}
+
+.data-table td.wdl-cell {
+  width: 30%;
+}
+
+.eco {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-left: 4px;
+}
+
+.delta-up::before {
+  content: '▲ ';
+  font-size: 0.7em;
+}
+
+.delta-down::before {
+  content: '▼ ';
+  font-size: 0.7em;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}

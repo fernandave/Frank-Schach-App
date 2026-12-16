@@ -46,8 +46,9 @@ export const ratingSnapshots = sqliteTable(
 );
 
 /**
- * Eigene Partien beider Plattformen. Wird in Phase 2 (Dashboard) befüllt;
- * die Tabelle existiert schon, damit das Schema stabil bleibt.
+ * Eigene Partien beider Plattformen (nur Standard-Schach, keine Varianten).
+ * Befüllt vom inkrementellen Partie-Import (services/games.ts).
+ * my_rating ist das eigene Rating NACH der Partie.
  */
 export const games = sqliteTable(
   'games',
@@ -70,6 +71,9 @@ export const games = sqliteTable(
   },
   (t) => [index('games_platform_played_at').on(t.platform, t.playedAt)],
 );
+
+/** Eine Zeile der games-Tabelle, wie die Clients sie erzeugen. */
+export type GameRow = typeof games.$inferInsert;
 
 /**
  * Merkt sich je Plattform und Datenart, wie weit bereits synchronisiert wurde

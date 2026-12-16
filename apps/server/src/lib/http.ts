@@ -63,6 +63,14 @@ export class HttpClient {
     });
   }
 
+  /** Lädt eine URL als Text (z. B. NDJSON-Streams von Lichess). */
+  getText(url: string, accept = 'text/plain'): Promise<string> {
+    return this.enqueue(async () => {
+      const res = await this.fetchWithRetry(url, accept);
+      return res.text();
+    });
+  }
+
   /**
    * Hängt eine Aufgabe an die Warteschlange. Die nächste startet erst,
    * wenn die vorige fertig ist (egal ob erfolgreich oder nicht).

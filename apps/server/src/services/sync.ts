@@ -1,8 +1,9 @@
 /**
  * Synchronisierung: lädt die Daten der Plattformen und speichert sie in SQLite.
  *
- * Phase 1: Profil + aktuelle Ratings (beide Plattformen) und der komplette
- * Lichess-Rating-Verlauf. Gespeicherte Datenpunkte werden nicht doppelt
+ * Profil + aktuelle Ratings (beide Plattformen), der Lichess-Rating-Verlauf
+ * und (ab Phase 2) der inkrementelle Partie-Import (services/games.ts).
+ * Bei Chess.com entsteht der Rating-Verlauf aus den Partien. Gespeicherte Datenpunkte werden nicht doppelt
  * angelegt (Unique-Index + "ON CONFLICT DO NOTHING"), daher kann man
  * beliebig oft synchronisieren.
  */
@@ -11,6 +12,7 @@ import type { Db } from '../db/client.js';
 import { accounts, ratingSnapshots } from '../db/schema.js';
 import { chesscomStatsToPoints, mapChesscomStats, type ChesscomClient, type RatingPoint } from '../clients/chesscom.js';
 import { lichessHistoryToPoints, mapLichessPerfs, type LichessClient } from '../clients/lichess.js';
+import { importChesscomGames, importLichessGames } from './games.js';
 
 /** Speichert Rating-Punkte, überspringt bereits vorhandene. Gibt die Anzahl neuer Punkte zurück. */
 export function saveRatingPoints(db: Db, platform: Platform, points: RatingPoint[]): number {
@@ -44,8 +46,14 @@ export async function syncChesscom(db: Db, client: ChesscomClient, username: str
   };
   db.insert(accounts).values(row).onConflictDoUpdate({ target: accounts.platform, set: row }).run();
 
-  const newRatingPoints = saveRatingPoints(db, 'chesscom', chesscomStatsToPoints(stats));
-  return { platform: 'chesscom', ok: true, newRatingPoints };
+  const statPoints = saveRatingPoints(db, 'chesscom', chesscomStatsToPoints(stats));
+  const imported = await importChesscomGames(db, client, username);
+  return {
+    platform: 'chesscom',
+    ok: true,
+    newRatingPoints: statPoints + imported.newRatingPoints,
+    newGames: imported.newGames,
+  };
 }
 
 export async function syncLichess(db: Db, client: LichessClient, username: string): Promise<SyncResult> {
@@ -72,7 +80,9 @@ export async function syncLichess(db: Db, client: LichessClient, username: strin
     points.length === 0 && hasRatedGames
       ? ['Lichess hat einen leeren Rating-Verlauf geliefert, obwohl Partien existieren. Ist LICHESS_TOKEN in der .env gesetzt? Sonst später erneut synchronisieren.']
       : undefined;
-  return { platform: 'lichess', ok: true, newRatingPoints, ...(warnings && { warnings }) };
+
+  const imported = await importLichessGames(db, client, username);
+  return { platform: 'lichess', ok: true, newRatingPoints, newGames: imported.newGames, ...(warnings && { warnings }) };
 }
 
 /** Fängt Fehler einer Plattform ab, damit die andere trotzdem synchronisiert wird. */
