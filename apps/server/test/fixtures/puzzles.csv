@@ -1,0 +1,10 @@
+PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags
+00008,r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24,f2g3 e6e7 b2b1 b3c1 b1c1 h6c1,1913,76,94,6230,crushing hangingPiece long middlegame,https://lichess.org/787zsVup/black#48,
+T0001,6k1/5ppp/8/8/8/8/1R3PPP/R5K1 b - - 0 1,g8h8 a1a8,1200,75,95,1200,backRankMate mate mateIn1 oneMove,,
+T0002,8/4P3/8/8/8/8/k7/6K1 b - - 0 1,a2a3 e7e8q,1500,70,94,2000,promotion endgame oneMove,,
+T0003,6k1/5ppp/8/8/8/8/1R3PPP/R5K1 b - - 0 1,g8h8 a1a8,1550,70,93,1500,fork middlegame short,,Sicilian_Defense Sicilian_Defense_Najdorf_Variation
+T0004,6k1/5ppp/8/8/8/8/1R3PPP/R5K1 b - - 0 1,g8h8 a1a8,1800,60,96,3000,pin endgame,,
+L0001,6k1/5ppp/8/8/8/8/1R3PPP/R5K1 b - - 0 1,g8h8 a1a8,1500,70,50,3000,fork,,
+L0002,6k1/5ppp/8/8/8/8/1R3PPP/R5K1 b - - 0 1,g8h8 a1a8,1500,70,95,100,fork,,
+L0003,6k1/5ppp/8/8/8/8/1R3PPP/R5K1 b - - 0 1,g8h8 a1a8,1500,120,95,3000,fork,,
+kaputt,nur,drei

@@ -183,3 +183,48 @@ export interface DashboardResponse {
   /** Zeitkontrollen, für die es Partien oder Ratings gibt (für den Filter). */
   availableTimeClasses: TimeClass[];
 }
+
+// --- Puzzles (Phase 3) -------------------------------------------------------
+
+/** Ein Puzzle aus der Lichess-Puzzle-Datenbank (CC0). */
+export interface Puzzle {
+  id: string;
+  /** Stellung VOR dem ersten Zug. Der erste Zug in `moves` ist der Zug des Gegners. */
+  fen: string;
+  /** Züge in UCI-Notation (z. B. "e2e4", "e7e8q"): Gegner, Lösung, Gegner, Lösung, … */
+  moves: string[];
+  rating: number;
+  ratingDeviation: number;
+  popularity: number;
+  nbPlays: number;
+  themes: string[];
+  gameUrl: string | null;
+  openingTags: string[];
+}
+
+/** Antwort von GET /api/puzzles/stats. */
+export interface PuzzleStatsResponse {
+  /** Anzahl importierter Puzzles */
+  total: number;
+  minRating: number | null;
+  maxRating: number | null;
+  /** Themen mit Anzahl, häufigste zuerst */
+  themes: Array<{ theme: string; count: number }>;
+  /** Vorschlag für den Rating-Bereich (aktuelles Lichess-Puzzle-Rating, sonst 1500) */
+  suggestedRating: number;
+  /** Eigene Versuche: gesamt, davon gelöst */
+  attempts: { total: number; solved: number };
+}
+
+/** Antwort von GET /api/puzzles/next. `puzzle` ist null, wenn nichts passt. */
+export interface NextPuzzleResponse {
+  puzzle: Puzzle | null;
+}
+
+/** Body von POST /api/puzzles/:id/attempt. */
+export interface PuzzleAttemptBody {
+  /** true = ohne Fehler und ohne Lösung-Anzeigen gelöst */
+  solved: boolean;
+  /** Bedenkzeit in Millisekunden */
+  timeMs: number;
+}

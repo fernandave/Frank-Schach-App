@@ -2,7 +2,7 @@
 
 Eine persönliche Web-App, um den eigenen Schachfortschritt auf **Chess.com** und **Lichess** zu verfolgen und gezielt Taktik zu trainieren. Läuft lokal auf deinem Rechner, deine Daten liegen in einer SQLite-Datei.
 
-> **Stand: Phase 2.** Die App verbindet beide Accounts, importiert alle deine Partien und zeigt ein Dashboard mit Rating-Verläufen, Bilanz, Weiß vs. Schwarz und Eröffnungen. Das Taktiktraining folgt in den nächsten Phasen (siehe [Fahrplan](#fahrplan)).
+> **Stand: Phase 3.** Die App verbindet beide Accounts, importiert alle deine Partien und zeigt ein Dashboard mit Rating-Verläufen, Bilanz, Weiß vs. Schwarz und Eröffnungen. Dazu kommt ein Taktiktraining mit über einer Million Puzzles aus der Lichess-Datenbank. Ein eigenes Puzzle-Rating mit Wiederholungen folgt in Phase 4 (siehe [Fahrplan](#fahrplan)).
 
 ---
 
@@ -70,6 +70,39 @@ Die Diagramme haben einen hellen und einen dunklen Modus (folgt der Systemeinste
 
 Beenden mit `Strg + C` im Terminal.
 
+## Puzzles importieren (einmalig)
+
+Für das Taktiktraining die freie [Lichess-Puzzle-Datenbank](https://database.lichess.org/#puzzles) importieren:
+
+```bash
+npm run puzzles:import
+```
+
+Das lädt ca. 300 MB herunter, entpackt sie im laufenden Betrieb (es entsteht keine riesige Datei) und übernimmt nur gute Puzzles: beliebt, oft gespielt, mit verlässlichem Rating. Dauer: ca. eine Minute bei schneller Verbindung. Ergebnis (Stand Dezember 2026): ca. 1,07 Mio. von 6,2 Mio. Puzzles, die Datenbank wächst dadurch um ca. 250 MB.
+
+Wiederholen lohnt sich gelegentlich (Lichess aktualisiert die Datei monatlich); vorhandene Puzzles werden aktualisiert, deine Versuche bleiben erhalten.
+
+| Option | Bedeutung |
+|---|---|
+| `--file pfad.csv.zst` | Eine bereits heruntergeladene Datei verwenden (`.csv` oder `.csv.zst`) |
+| `--min-popularity 93` | Mindest-Beliebtheit (-100 bis 100) |
+| `--min-plays 1000` | So oft muss das Puzzle mindestens gespielt worden sein |
+| `--max-rd 80` | Höchste Unsicherheit des Puzzle-Ratings |
+| `--min-rating 400` / `--max-rating 3000` | Rating-Bereich |
+| `--replace` | Vorher alle Puzzles löschen (z. B. nach strengerem Filter, um Platz zu sparen) |
+
+Beispiel für eine kleinere Datenbank (ca. 470.000 Puzzles): `npm run puzzles:import -- --min-popularity 95 --min-plays 2000 --replace`
+
+## Puzzles lösen
+
+Im Reiter **Puzzles**:
+
+- Der Rating-Bereich startet bei deinem Lichess-Puzzle-Rating ±100 und lässt sich anpassen. Optional ein **Thema** wählen (Gabel, Fesselung, Matt in 2, …).
+- Der Gegner macht den ersten Zug, dann bist du dran. Ziehen oder klicken (Figur, dann Zielfeld; mögliche Felder werden markiert).
+- Wie bei Lichess zählt ein Puzzle nur als gelöst, wenn du keinen falschen Zug machst und weder **Hinweis** noch **Lösung zeigen** nutzt. Nach einem Fehler darfst du weiterprobieren.
+- Ein anderes Matt als die gespeicherte Lösung wird auch akzeptiert. Bei der Bauernumwandlung wird automatisch die Figur der Lösung gewählt.
+- Rating und Themen erscheinen erst nach dem Lösen (kein Spoiler). Puzzles, die du versucht hast, kommen 30 Tage lang nicht wieder.
+
 ## Befehle
 
 | Befehl | Was er tut |
@@ -81,6 +114,7 @@ Beenden mit `Strg + C` im Terminal.
 | `npm run build` | Frontend für die Produktion bauen (`apps/web/dist`) |
 | `npm run db:generate` | Nach Änderungen an `apps/server/src/db/schema.ts` eine neue Migration erzeugen |
 | `npm run db:migrate` | Migrationen anwenden (passiert beim Serverstart auch automatisch) |
+| `npm run puzzles:import` | Lichess-Puzzle-Datenbank importieren (Optionen siehe oben) |
 
 ## Projektstruktur
 
@@ -93,13 +127,15 @@ schach-app/
 │  │  │  ├─ db/            Datenbankschema (Drizzle) und Verbindung
 │  │  │  ├─ lib/http.ts    HTTP-Client: User-Agent, Warteschlange, Retry bei 429
 │  │  │  ├─ lib/openings.ts Eröffnungsnamen vereinheitlichen
-│  │  │  ├─ services/      Sync, Partie-Import (games.ts), Dashboard-Auswertung (dashboard.ts)
+│  │  │  ├─ lib/zstd.ts    Entpacken der Puzzle-Datei (mehrere zstd-Frames)
+│  │  │  ├─ services/      Sync, Partie-Import, Dashboard, Puzzle-Import und -Auswahl
+│  │  │  ├─ scripts/       Kommandozeilen-Skripte (Puzzle-Import)
 │  │  │  ├─ app.ts         Routen (/api/...)
 │  │  │  └─ index.ts       Startpunkt
 │  │  ├─ drizzle/          SQL-Migrationen (generiert)
 │  │  └─ test/             Tests + Beispiel-Antworten (Fixtures)
 │  └─ web/                 Frontend (React + Vite + Recharts)
-├─ packages/shared/        Gemeinsame TypeScript-Typen
+├─ packages/shared/        Gemeinsame TypeScript-Typen und Puzzle-Ablauf (puzzle.ts)
 ├─ data/                   SQLite-Datenbank (nicht im Git)
 └─ .env.example            Vorlage für deine Konfiguration
 ```
@@ -123,6 +159,9 @@ schach-app/
 | Der erste Sync dauert lange | Normal: Alle Partien werden einmalig importiert (Lichess streamt ca. 20–30 Partien pro Sekunde). Danach geht es schnell. |
 | Sync scheint eine Minute zu hängen | Lichess hat ein Rate-Limit (429) gemeldet, die App wartet wie empfohlen 60 Sekunden und versucht es dann noch einmal. |
 | „Lichess hat einen leeren Rating-Verlauf geliefert“ | `LICHESS_TOKEN` in der `.env` eintragen (ohne Token kam der Verlauf im Test leer zurück) und erneut synchronisieren. Gespeicherte Daten bleiben erhalten. |
+| Reiter Puzzles: „Noch keine Puzzles importiert“ | `npm run puzzles:import` ausführen, danach die Seite neu laden |
+| „Keine (neuen) Puzzles in diesem Bereich“ | Rating-Bereich vergrößern oder anderes Thema wählen |
+| Puzzle-Import bricht mit Download-Fehler ab | Netzwerk prüfen und erneut starten (oder die Datei im Browser laden und `--file` nutzen). Bereits importierte Puzzles bleiben erhalten. |
 | Änderungen an der `.env` wirken nicht | Server neu starten (`Strg + C`, dann `npm run dev`). |
 | `fetch failed` hinter einem Firmen-Proxy | Node 22.21+ mit `NODE_USE_ENV_PROXY=1 npm run dev` starten, damit Node die Proxy-Variablen beachtet. |
 
@@ -130,7 +169,7 @@ schach-app/
 
 - [x] **Phase 1:** Projekt-Setup, Anbindung von Chess.com und Lichess, Anzeige der aktuellen Ratings
 - [x] **Phase 2:** Dashboard: Rating-Verläufe (Recharts), Siege/Remis/Niederlagen, Weiß vs. Schwarz, Eröffnungen mit Score, inkrementeller Partie-Import
-- [ ] **Phase 3:** Import der Lichess-Puzzle-Datenbank, interaktives Brett (chess.js + react-chessboard)
+- [x] **Phase 3:** Import der Lichess-Puzzle-Datenbank, interaktives Brett (chess.js + react-chessboard)
 - [ ] **Phase 4:** Eigenes Puzzle-Rating (Glicko-2), Auswahl ±100, Schwächen-Themen, Spaced Repetition
 - [ ] **Phase 5 (optional):** Analyse eigener Partien mit Stockfish (WASM), Trainingsaufgaben aus eigenen Patzern
 

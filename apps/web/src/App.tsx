@@ -2,6 +2,7 @@
  * Hauptseite mit zwei Reitern:
  * - Übersicht: verbundene Accounts mit aktuellen Ratings
  * - Dashboard: Verläufe, Bilanz, Farben, Eröffnungen (Phase 2)
+ * - Puzzles: Taktiktraining mit Puzzles aus der Lichess-Datenbank (Phase 3)
  * Der Sync-Button lädt Profile, Ratings und neue Partien.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -9,8 +10,9 @@ import type { AccountsResponse, SyncResult } from '@schach/shared';
 import { fetchAccounts, triggerSync } from './api';
 import { AccountCard } from './components/AccountCard';
 import { Dashboard } from './components/dashboard/Dashboard';
+import { PuzzleTrainer } from './components/puzzles/PuzzleTrainer';
 
-type Tab = 'overview' | 'dashboard';
+type Tab = 'overview' | 'dashboard' | 'puzzles';
 
 export function App() {
   const [data, setData] = useState<AccountsResponse | null>(null);
@@ -100,6 +102,9 @@ export function App() {
         <button className="tab" role="tab" aria-selected={tab === 'dashboard'} onClick={() => setTab('dashboard')}>
           Dashboard
         </button>
+        <button className="tab" role="tab" aria-selected={tab === 'puzzles'} onClick={() => setTab('puzzles')}>
+          Puzzles
+        </button>
         <button className="tab" role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>
           Aktuelle Ratings
         </button>
@@ -112,6 +117,7 @@ export function App() {
         </div>
       )}
       {tab === 'dashboard' && <Dashboard reloadKey={reloadKey} />}
+      {tab === 'puzzles' && <PuzzleTrainer />}
 
       {data && !data.lichessTokenConfigured && (
         <p className="hint">

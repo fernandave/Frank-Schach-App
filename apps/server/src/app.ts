@@ -11,6 +11,8 @@ import {
   type AccountSummary,
   type AccountsResponse,
   type DashboardResponse,
+  type NextPuzzleResponse,
+  type PuzzleStatsResponse,
   type Platform,
   type SyncResponse,
   type SyncResult,
@@ -21,6 +23,7 @@ import type { ChesscomClient } from './clients/chesscom.js';
 import type { LichessClient } from './clients/lichess.js';
 import { safeSync, syncChesscom, syncLichess } from './services/sync.js';
 import { loadDashboard } from './services/dashboard.js';
+import { THEME_PATTERN, puzzleStats, recordAttempt, selectPuzzle } from './services/puzzles.js';
 
 export interface AppDeps {
   db: Db;
@@ -48,6 +51,21 @@ const DashboardQuerySchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+});
+
+const NextPuzzleQuery = z
+  .object({
+    min: z.coerce.number().int().min(0).max(4000),
+    max: z.coerce.number().int().min(0).max(4000),
+    theme: z.string().regex(THEME_PATTERN).optional(),
+    /** Kommagetrennte IDs, die nicht geliefert werden sollen */
+    exclude: z.string().max(2000).optional(),
+  })
+  .refine((q) => q.min <= q.max, { message: 'min muss kleiner oder gleich max sein' });
+
+const AttemptBody = z.object({
+  solved: z.boolean(),
+  timeMs: z.number().min(0).max(24 * 60 * 60 * 1000),
 });
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -90,6 +108,35 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       days: q.days,
       ratedOnly: q.ratedOnly,
     });
+  });
+
+  /** Überblick über die importierten Puzzles und die eigenen Versuche. */
+  app.get('/api/puzzles/stats', async (): Promise<PuzzleStatsResponse> => puzzleStats(db));
+
+  /** Nächstes Puzzle: ?min=1400&max=1600 (Pflicht), optional &theme=fork&exclude=id1,id2 */
+  app.get('/api/puzzles/next', async (req, reply): Promise<NextPuzzleResponse | { error: string }> => {
+    const parsed = NextPuzzleQuery.safeParse(req.query);
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: 'Ungültige Auswahl. Erwartet: min, max (Rating), optional theme und exclude.' };
+    }
+    const q = parsed.data;
+    const excludeIds = q.exclude?.split(',').filter(Boolean).slice(0, 50);
+    return { puzzle: selectPuzzle(db, { minRating: q.min, maxRating: q.max, theme: q.theme, excludeIds }) };
+  });
+
+  /** Ergebnis eines Puzzle-Versuchs speichern. */
+  app.post<{ Params: { id: string } }>('/api/puzzles/:id/attempt', async (req, reply) => {
+    const parsed = AttemptBody.safeParse(req.body);
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: 'Ungültiger Body. Erwartet: { "solved": boolean, "timeMs": number }' };
+    }
+    if (!recordAttempt(db, req.params.id, parsed.data.solved, parsed.data.timeMs)) {
+      reply.code(404);
+      return { error: `Puzzle ${req.params.id} nicht gefunden.` };
+    }
+    return { ok: true };
   });
 
   /**

@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as schema from './schema.js';
 
-export type Db = BetterSQLite3Database<typeof schema>;
+/** Drizzle-Datenbank; `$client` ist die darunterliegende better-sqlite3-Verbindung (für schnelle Massen-Inserts). */
+export type Db = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
 
 /** Ordner mit den von drizzle-kit erzeugten Migrationen. */
 const MIGRATIONS_FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../drizzle');

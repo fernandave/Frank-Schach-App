@@ -90,3 +90,45 @@ export const syncState = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.platform, t.kind] })],
 );
+
+/**
+ * Puzzles aus der Lichess-Puzzle-Datenbank (CC0), gefiltert importiert über
+ * `npm run puzzles:import`. Ein erneuter Import aktualisiert Rating,
+ * Beliebtheit usw. (die Lichess-Werte ändern sich zwischen den Exporten).
+ */
+export const puzzles = sqliteTable(
+  'puzzles',
+  {
+    id: text('id').primaryKey(),
+    /** Stellung VOR dem ersten Zug; der erste Zug ist der des Gegners. */
+    fen: text('fen').notNull(),
+    /** UCI-Züge, durch Leerzeichen getrennt */
+    moves: text('moves').notNull(),
+    rating: integer('rating').notNull(),
+    ratingDeviation: integer('rating_deviation').notNull(),
+    /** -100 bis 100 (Lichess-Bewertung durch die Spieler) */
+    popularity: integer('popularity').notNull(),
+    nbPlays: integer('nb_plays').notNull(),
+    /** Themen, durch Leerzeichen getrennt (z. B. "fork middlegame short") */
+    themes: text('themes').notNull(),
+    gameUrl: text('game_url'),
+    /** Eröffnungs-Tags, durch Leerzeichen getrennt (nur bei Puzzles aus der Eröffnung) */
+    openingTags: text('opening_tags'),
+  },
+  (t) => [index('puzzles_rating').on(t.rating)],
+);
+
+/** Eigene Versuche an Puzzles (Grundlage für das eigene Rating ab Phase 4). */
+export const puzzleAttempts = sqliteTable(
+  'puzzle_attempts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    puzzleId: text('puzzle_id').notNull(),
+    /** true = ohne Fehler und ohne Hilfe gelöst */
+    solved: integer('solved', { mode: 'boolean' }).notNull(),
+    timeMs: integer('time_ms').notNull(),
+    /** Unix-Millisekunden */
+    attemptedAt: integer('attempted_at').notNull(),
+  },
+  (t) => [index('puzzle_attempts_puzzle').on(t.puzzleId), index('puzzle_attempts_at').on(t.attemptedAt)],
+);

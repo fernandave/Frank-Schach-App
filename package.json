@@ -2,7 +2,7 @@
   "name": "schach-app",
   "private": true,
   "version": "0.1.0",
-  "description": "Persönlicher Schach-Tracker und Taktiktrainer (Chess.com + Lichess)",
+  "description": "Pers\u00f6nlicher Schach-Tracker und Taktiktrainer (Chess.com + Lichess)",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -16,9 +16,10 @@
     "build": "npm run build -w apps/web",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p apps/server --noEmit && tsc -p apps/web --noEmit",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/server --noEmit && tsc -p apps/web --noEmit",
     "db:generate": "npm run db:generate -w apps/server",
-    "db:migrate": "npm run db:migrate -w apps/server"
+    "db:migrate": "npm run db:migrate -w apps/server",
+    "puzzles:import": "npm run puzzles:import -w apps/server --"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
