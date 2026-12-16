@@ -25,7 +25,9 @@ npm-Workspaces-Monorepo:
   - `services/games.ts`: inkrementeller Partie-Import über `sync_state` (kind `games`). Chess.com: Cursor = letzter abgeschlossener Monat `YYYY/MM`, laufender Monat wird immer neu geladen, Cursor erst nach erfolgreichem Speichern setzen. Lichess: Cursor = `createdAt` der neuesten Partie + 1 (für `since`). Chess.com-Rating-Verlauf entsteht hier aus gewerteten Partien.
   - `services/dashboard.ts`: `computeDashboard` ist rein (getestet), `loadDashboard` filtert per SQL. Rating-Verlauf wird auf einen Punkt pro Tag (UTC) verdichtet.
   - `services/puzzleImport.ts` + `scripts/importPuzzles.ts`: CSV-Stream → Filter → Upsert in 5000er-Transaktionen über `db.$client` (better-sqlite3 direkt, schneller als Drizzle). `--replace` löscht erst, wenn die Quelle die erste gültige Zeile geliefert hat.
-  - `services/puzzles.ts`: Auswahl über zufälligen Startwert im Rating-Bereich + Rating-Index (kein `ORDER BY random()` über 1 Mio. Zeilen), 30 Tage Sperre für versuchte Puzzles, Themen-Zählung im Speicher zwischengespeichert.
+  - `services/puzzles.ts`: Auswahl über zufälligen Startwert im Rating-Bereich + Rating-Index (kein `ORDER BY random()` über 1 Mio. Zeilen), nur nie versuchte Puzzles, Themen-Zählung im Speicher zwischengespeichert.
+  - `lib/glicko2.ts`: Glicko-2 exakt nach Glickman (getestet mit dem Beispiel aus dem Paper). Eine Bewertungsperiode pro Puzzle; RD wächst pro vollem Pausentag, RD begrenzt auf [45, 350]. Bei Perioden pro Versuch pendelt RD um ca. 60, nicht 45.
+  - `services/puzzleTraining.ts`: eigenes Rating, Wiederholungen und automatische Auswahl. Nur der **erste** Versuch eines Puzzles ist `kind = 'new'` und gewertet (Rating-Snapshot in `puzzle_attempts`), alle weiteren sind `review` und ungewertet. Nicht sauber gelöst → `puzzle_reviews` (1 → 3 → 8 → 20 → 50 Tage, > 60 = gelernt, Fehler = zurück auf 1). Startwert = Lichess-Puzzle-Rating (RD ≥ 100). `backfillRatings` wertet beim Start alte ungewertete Versuche nach (idempotent). Auto-Auswahl: fällige Wiederholung → sonst ±100/200/400 um das eigene Rating, zu 60 % mit Fokus-Thema nach Schwäche gewichtet (Meta-Themen wie Länge/Phase ausgenommen). In `db.transaction` `db` statt `tx` nutzen (`tx` hat kein `$client`).
   - `lib/zstd.ts`: eigener Frame-Zerleger. **Nodes `zlib.createZstdDecompress` entpackt nur den ersten Frame und liefert bei vorangestelltem skippable frame nichts**; die Lichess-Datei (pzstd) hat viele Frames mit skippable frames davor.
   - `lib/openings.ts`: Chess.com-Eröffnungsnamen aus der `eco`-URL, Familie (Lichess: vor `:`; Chess.com: bis zum ersten Endwort wie „Defense“), plattformübergreifender Schlüssel + Aliasse.
   - `db/`: Drizzle + better-sqlite3. Migrationen in `apps/server/drizzle/` werden beim Start angewendet.
@@ -43,13 +45,13 @@ npm-Workspaces-Monorepo:
 - **Secrets und persönliche Daten:** Token, Benutzernamen und Kontakt-E-Mail nur in `.env` (gitignored). Nie ins Frontend, nie in Code, Tests, Fixtures oder Doku. Fixtures in `apps/server/test/fixtures` sind handgeschrieben bzw. anonymisiert (`TestSpieler`).
 - Schemaänderung → `npm run db:generate` → generierte SQL-Datei mitcommitten.
 - **Puzzles:** Im CSV ist der erste Zug in `Moves` der des Gegners; der Spieler hat die Farbe, die danach am Zug ist. Ein anderer Zug, der sofort matt setzt, gilt als richtig. Gewertet wie bei Lichess: erster Fehler oder Hinweis/Lösung = nicht gelöst (`PuzzleSession.clean`); das Brett meldet das Ergebnis genau einmal pro Puzzle.
-- `puzzle_attempts` ist die Grundlage für Phase 4 (eigenes Glicko-2-Rating). Nicht löschen.
-- Neue Features brauchen Tests, insbesondere Rating-Logik (Glicko-2) und Puzzle-Auswahl ab Phase 4.
+- `puzzle_attempts` ist die Grundlage des eigenen Puzzle-Ratings (und des Verlaufs). Nicht löschen.
+- Neue Features brauchen Tests, insbesondere Rating-Logik (Glicko-2) und Puzzle-Auswahl.
 
 ## Phasen
 
 1. ✅ Setup + Chess.com/Lichess-Anbindung + Rating-Anzeige
 2. ✅ Dashboard (Recharts): Verläufe, W/R/N, Farbe, Eröffnungen. Partie-Import inkrementell über `sync_state`.
 3. ✅ Puzzle-Import (Lichess-CSV, gefiltert, Stream) + Brett (chess.js, react-chessboard v5, `options`-Prop).
-4. Glicko-2, Auswahl ±100, Themen-Gewichtung, Spaced Repetition
+4. ✅ Glicko-2, Auswahl ±100, Themen-Gewichtung, Spaced Repetition (Modus Automatisch/Manuell, Statistik)
 5. Optional: Stockfish-WASM-Analyse eigener Partien

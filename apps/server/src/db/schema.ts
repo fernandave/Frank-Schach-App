@@ -11,7 +11,7 @@
  * Migration in apps/server/drizzle/. Beim Serverstart wird sie automatisch
  * angewendet.
  */
-import { sqliteTable, text, integer, index, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
 import type { CurrentRating, Platform, TimeClass } from '@schach/shared';
 
 /** Ein verbundener Account pro Plattform. */
@@ -118,7 +118,11 @@ export const puzzles = sqliteTable(
   (t) => [index('puzzles_rating').on(t.rating)],
 );
 
-/** Eigene Versuche an Puzzles (Grundlage für das eigene Rating ab Phase 4). */
+/**
+ * Eigene Versuche an Puzzles. Bei neuen Puzzles (kind = "new") steht hier
+ * auch das eigene Glicko-2-Rating NACH dem Versuch; Wiederholungen
+ * (kind = "review") werden nicht gewertet, die Rating-Spalten bleiben leer.
+ */
 export const puzzleAttempts = sqliteTable(
   'puzzle_attempts',
   {
@@ -129,6 +133,33 @@ export const puzzleAttempts = sqliteTable(
     timeMs: integer('time_ms').notNull(),
     /** Unix-Millisekunden */
     attemptedAt: integer('attempted_at').notNull(),
+    kind: text('kind').$type<'new' | 'review'>().notNull().default('new'),
+    /** Puzzle-Rating zum Zeitpunkt des Versuchs */
+    puzzleRating: integer('puzzle_rating'),
+    /** Eigenes Rating, RD und Volatilität nach dem Versuch (nur bei kind = "new") */
+    userRating: real('user_rating'),
+    userRd: real('user_rd'),
+    userVolatility: real('user_volatility'),
   },
   (t) => [index('puzzle_attempts_puzzle').on(t.puzzleId), index('puzzle_attempts_at').on(t.attemptedAt)],
+);
+
+/**
+ * Spaced Repetition: nicht gelöste Puzzles kommen wieder, mit wachsendem
+ * Abstand (1, 3, 8, 20, 50 Tage). Ein Fehler setzt auf 1 Tag zurück.
+ * Nach dem letzten Abstand gilt das Puzzle als gelernt und wird entfernt.
+ */
+export const puzzleReviews = sqliteTable(
+  'puzzle_reviews',
+  {
+    puzzleId: text('puzzle_id').primaryKey(),
+    /** Aktueller Abstand in Tagen */
+    intervalDays: integer('interval_days').notNull(),
+    /** Fällig ab (Unix-Millisekunden) */
+    dueAt: integer('due_at').notNull(),
+    /** Wie oft in Folge bei Wiederholungen gelöst */
+    streak: integer('streak').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('puzzle_reviews_due').on(t.dueAt)],
 );

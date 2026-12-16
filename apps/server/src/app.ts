@@ -12,6 +12,8 @@ import {
   type AccountsResponse,
   type DashboardResponse,
   type NextPuzzleResponse,
+  type PuzzleAttemptResponse,
+  type PuzzleProfileResponse,
   type PuzzleStatsResponse,
   type Platform,
   type SyncResponse,
@@ -23,7 +25,8 @@ import type { ChesscomClient } from './clients/chesscom.js';
 import type { LichessClient } from './clients/lichess.js';
 import { safeSync, syncChesscom, syncLichess } from './services/sync.js';
 import { loadDashboard } from './services/dashboard.js';
-import { THEME_PATTERN, puzzleStats, recordAttempt, selectPuzzle } from './services/puzzles.js';
+import { THEME_PATTERN, puzzleStats, selectPuzzle } from './services/puzzles.js';
+import { currentRating, nextAutoPuzzle, puzzleProfile, recordAttempt } from './services/puzzleTraining.js';
 
 export interface AppDeps {
   db: Db;
@@ -53,15 +56,22 @@ const DashboardQuerySchema = z.object({
     .transform((v) => v === 'true'),
 });
 
+/**
+ * mode=auto (Standard): Wiederholungen zuerst, sonst eigenes Rating ±100 mit Themen-Gewichtung.
+ * mode=manual: min und max (Pflicht), optional theme; nur neue Puzzles.
+ */
 const NextPuzzleQuery = z
   .object({
-    min: z.coerce.number().int().min(0).max(4000),
-    max: z.coerce.number().int().min(0).max(4000),
+    mode: z.enum(['auto', 'manual']).default('auto'),
+    min: z.coerce.number().int().min(0).max(4000).optional(),
+    max: z.coerce.number().int().min(0).max(4000).optional(),
     theme: z.string().regex(THEME_PATTERN).optional(),
     /** Kommagetrennte IDs, die nicht geliefert werden sollen */
     exclude: z.string().max(2000).optional(),
   })
-  .refine((q) => q.min <= q.max, { message: 'min muss kleiner oder gleich max sein' });
+  .refine((q) => q.mode === 'auto' || (q.min !== undefined && q.max !== undefined && q.min <= q.max), {
+    message: 'Im manuellen Modus sind min und max nötig, min ≤ max',
+  });
 
 const AttemptBody = z.object({
   solved: z.boolean(),
@@ -110,34 +120,47 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   });
 
-  /** Überblick über die importierten Puzzles und die eigenen Versuche. */
-  app.get('/api/puzzles/stats', async (): Promise<PuzzleStatsResponse> => puzzleStats(db));
+  /** Überblick über die importierten Puzzles; suggestedRating = eigenes Puzzle-Rating. */
+  app.get('/api/puzzles/stats', async (): Promise<PuzzleStatsResponse> => puzzleStats(db, currentRating(db).rating));
 
-  /** Nächstes Puzzle: ?min=1400&max=1600 (Pflicht), optional &theme=fork&exclude=id1,id2 */
+  /** Eigenes Rating, Verlauf, Themen-Statistik und Wiederholungen. */
+  app.get('/api/puzzles/profile', async (): Promise<PuzzleProfileResponse> => puzzleProfile(db));
+
+  /**
+   * Nächstes Puzzle. ?mode=auto (Standard) oder ?mode=manual&min=1400&max=1600[&theme=fork].
+   * Optional &exclude=id1,id2 (z. B. gerade übersprungene Puzzles).
+   */
   app.get('/api/puzzles/next', async (req, reply): Promise<NextPuzzleResponse | { error: string }> => {
     const parsed = NextPuzzleQuery.safeParse(req.query);
     if (!parsed.success) {
       reply.code(400);
-      return { error: 'Ungültige Auswahl. Erwartet: min, max (Rating), optional theme und exclude.' };
+      return { error: 'Ungültige Auswahl. Erwartet: mode=auto oder mode=manual mit min, max (Rating), optional theme und exclude.' };
     }
     const q = parsed.data;
-    const excludeIds = q.exclude?.split(',').filter(Boolean).slice(0, 50);
-    return { puzzle: selectPuzzle(db, { minRating: q.min, maxRating: q.max, theme: q.theme, excludeIds }) };
+    const excludeIds = q.exclude?.split(',').filter(Boolean).slice(0, 50) ?? [];
+    if (q.mode === 'auto') return nextAutoPuzzle(db, excludeIds);
+    const range: [number, number] = [q.min!, q.max!];
+    const puzzle = selectPuzzle(db, { minRating: range[0], maxRating: range[1], theme: q.theme, excludeIds });
+    return { puzzle, kind: 'new', focusTheme: null, range };
   });
 
-  /** Ergebnis eines Puzzle-Versuchs speichern. */
-  app.post<{ Params: { id: string } }>('/api/puzzles/:id/attempt', async (req, reply) => {
-    const parsed = AttemptBody.safeParse(req.body);
-    if (!parsed.success) {
-      reply.code(400);
-      return { error: 'Ungültiger Body. Erwartet: { "solved": boolean, "timeMs": number }' };
-    }
-    if (!recordAttempt(db, req.params.id, parsed.data.solved, parsed.data.timeMs)) {
-      reply.code(404);
-      return { error: `Puzzle ${req.params.id} nicht gefunden.` };
-    }
-    return { ok: true };
-  });
+  /** Ergebnis eines Puzzle-Versuchs speichern; liefert Rating-Änderung bzw. Wiederholungsplan. */
+  app.post<{ Params: { id: string } }>(
+    '/api/puzzles/:id/attempt',
+    async (req, reply): Promise<PuzzleAttemptResponse | { error: string }> => {
+      const parsed = AttemptBody.safeParse(req.body);
+      if (!parsed.success) {
+        reply.code(400);
+        return { error: 'Ungültiger Body. Erwartet: { "solved": boolean, "timeMs": number }' };
+      }
+      const result = recordAttempt(db, req.params.id, parsed.data.solved, parsed.data.timeMs);
+      if (!result) {
+        reply.code(404);
+        return { error: `Puzzle ${req.params.id} nicht gefunden.` };
+      }
+      return result;
+    },
+  );
 
   /**
    * Startet eine Synchronisierung. Optionaler Body: { "platform": "chesscom" | "lichess" }.

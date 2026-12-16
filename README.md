@@ -2,7 +2,7 @@
 
 Eine persönliche Web-App, um den eigenen Schachfortschritt auf **Chess.com** und **Lichess** zu verfolgen und gezielt Taktik zu trainieren. Läuft lokal auf deinem Rechner, deine Daten liegen in einer SQLite-Datei.
 
-> **Stand: Phase 3.** Die App verbindet beide Accounts, importiert alle deine Partien und zeigt ein Dashboard mit Rating-Verläufen, Bilanz, Weiß vs. Schwarz und Eröffnungen. Dazu kommt ein Taktiktraining mit über einer Million Puzzles aus der Lichess-Datenbank. Ein eigenes Puzzle-Rating mit Wiederholungen folgt in Phase 4 (siehe [Fahrplan](#fahrplan)).
+> **Stand: Phase 4.** Die App verbindet beide Accounts, importiert alle deine Partien und zeigt ein Dashboard mit Rating-Verläufen, Bilanz, Weiß vs. Schwarz und Eröffnungen. Dazu kommt ein Taktiktraining mit über einer Million Puzzles aus der Lichess-Datenbank, mit eigenem Puzzle-Rating (Glicko-2), Wiederholung verpatzter Puzzles und gezieltem Training deiner schwachen Themen (siehe [Fahrplan](#fahrplan)).
 
 ---
 
@@ -97,11 +97,30 @@ Beispiel für eine kleinere Datenbank (ca. 470.000 Puzzles): `npm run puzzles:im
 
 Im Reiter **Puzzles**:
 
-- Der Rating-Bereich startet bei deinem Lichess-Puzzle-Rating ±100 und lässt sich anpassen. Optional ein **Thema** wählen (Gabel, Fesselung, Matt in 2, …).
 - Der Gegner macht den ersten Zug, dann bist du dran. Ziehen oder klicken (Figur, dann Zielfeld; mögliche Felder werden markiert).
 - Wie bei Lichess zählt ein Puzzle nur als gelöst, wenn du keinen falschen Zug machst und weder **Hinweis** noch **Lösung zeigen** nutzt. Nach einem Fehler darfst du weiterprobieren.
 - Ein anderes Matt als die gespeicherte Lösung wird auch akzeptiert. Bei der Bauernumwandlung wird automatisch die Figur der Lösung gewählt.
-- Rating und Themen erscheinen erst nach dem Lösen (kein Spoiler). Puzzles, die du versucht hast, kommen 30 Tage lang nicht wieder.
+- Puzzle-Rating und Themen erscheinen erst nach dem Lösen (kein Spoiler).
+
+### Automatisch (Standard)
+
+1. **Wiederholungen zuerst:** Ein Puzzle, das du nicht sauber gelöst hast, kommt nach 1 Tag wieder. Löst du es, wächst der Abstand (1 → 3 → 8 → 20 → 50 Tage); nach über 60 Tagen gilt es als gelernt. Ein Fehler setzt den Abstand auf 1 Tag zurück. Wiederholungen zählen nicht fürs Rating.
+2. **Sonst ein neues Puzzle** im Bereich deines eigenen Ratings ±100. Gibt es dort nichts Passendes mehr, wird der Bereich auf ±200 bzw. ±400 erweitert.
+3. **Schwächen öfter:** Bei etwa 60 % der neuen Puzzles wird ein Fokus-Thema gewählt. Themen, deren Lösungsquote unter deiner Gesamtquote liegt, werden dabei bevorzugt, sichere Themen seltener. Welches Thema es war, siehst du erst nach dem Lösen.
+
+Neue Puzzles kommen nie doppelt, nur als Wiederholung.
+
+### Manuell
+
+Fester Rating-Bereich und optional ein **Thema** (Gabel, Fesselung, Matt in 2, …). Gewertet wird trotzdem: das erste Mal zählt jedes Puzzle fürs Rating, verpatzte Puzzles landen in den Wiederholungen.
+
+### Dein Puzzle-Rating
+
+- Berechnet mit **Glicko-2** (wie bei Lichess): Rating, Unsicherheit (±) und Volatilität. Jedes neue Puzzle ist eine Partie gegen das Puzzle mit dessen Lichess-Rating.
+- Start bei deinem Lichess-Puzzle-Rating (Unsicherheit mindestens ±100), ohne Lichess-Rating bei 1500 ± 350.
+- Nach längeren Pausen wächst die Unsicherheit wieder (pro Tag wie eine leere Bewertungsperiode). Über ±110 gilt das Rating als vorläufig („?“).
+- Darunter: Rating-Verlauf und eine Tabelle je Thema mit Lösungsquote und ob es öfter oder seltener drankommt.
+- Versuche aus Phase 3 werden beim ersten Start einmalig nachträglich gewertet.
 
 ## Befehle
 
@@ -128,7 +147,8 @@ schach-app/
 │  │  │  ├─ lib/http.ts    HTTP-Client: User-Agent, Warteschlange, Retry bei 429
 │  │  │  ├─ lib/openings.ts Eröffnungsnamen vereinheitlichen
 │  │  │  ├─ lib/zstd.ts    Entpacken der Puzzle-Datei (mehrere zstd-Frames)
-│  │  │  ├─ services/      Sync, Partie-Import, Dashboard, Puzzle-Import und -Auswahl
+│  │  │  ├─ lib/glicko2.ts Glicko-2-Rating für Puzzles
+│  │  │  ├─ services/      Sync, Partie-Import, Dashboard, Puzzle-Import, -Auswahl und -Training
 │  │  │  ├─ scripts/       Kommandozeilen-Skripte (Puzzle-Import)
 │  │  │  ├─ app.ts         Routen (/api/...)
 │  │  │  └─ index.ts       Startpunkt
@@ -160,7 +180,7 @@ schach-app/
 | Sync scheint eine Minute zu hängen | Lichess hat ein Rate-Limit (429) gemeldet, die App wartet wie empfohlen 60 Sekunden und versucht es dann noch einmal. |
 | „Lichess hat einen leeren Rating-Verlauf geliefert“ | `LICHESS_TOKEN` in der `.env` eintragen (ohne Token kam der Verlauf im Test leer zurück) und erneut synchronisieren. Gespeicherte Daten bleiben erhalten. |
 | Reiter Puzzles: „Noch keine Puzzles importiert“ | `npm run puzzles:import` ausführen, danach die Seite neu laden |
-| „Keine (neuen) Puzzles in diesem Bereich“ | Rating-Bereich vergrößern oder anderes Thema wählen |
+| „Keine neuen Puzzles in diesem Bereich“ | Im Modus Manuell den Rating-Bereich vergrößern oder ein anderes Thema wählen |
 | Puzzle-Import bricht mit Download-Fehler ab | Netzwerk prüfen und erneut starten (oder die Datei im Browser laden und `--file` nutzen). Bereits importierte Puzzles bleiben erhalten. |
 | Änderungen an der `.env` wirken nicht | Server neu starten (`Strg + C`, dann `npm run dev`). |
 | `fetch failed` hinter einem Firmen-Proxy | Node 22.21+ mit `NODE_USE_ENV_PROXY=1 npm run dev` starten, damit Node die Proxy-Variablen beachtet. |
@@ -170,7 +190,7 @@ schach-app/
 - [x] **Phase 1:** Projekt-Setup, Anbindung von Chess.com und Lichess, Anzeige der aktuellen Ratings
 - [x] **Phase 2:** Dashboard: Rating-Verläufe (Recharts), Siege/Remis/Niederlagen, Weiß vs. Schwarz, Eröffnungen mit Score, inkrementeller Partie-Import
 - [x] **Phase 3:** Import der Lichess-Puzzle-Datenbank, interaktives Brett (chess.js + react-chessboard)
-- [ ] **Phase 4:** Eigenes Puzzle-Rating (Glicko-2), Auswahl ±100, Schwächen-Themen, Spaced Repetition
+- [x] **Phase 4:** Eigenes Puzzle-Rating (Glicko-2), Auswahl ±100, Schwächen-Themen, Spaced Repetition
 - [ ] **Phase 5 (optional):** Analyse eigener Partien mit Stockfish (WASM), Trainingsaufgaben aus eigenen Patzern
 
 ## Lizenzen & Daten

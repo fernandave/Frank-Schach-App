@@ -16,7 +16,8 @@ import {
   parsePuzzleLine,
   passesFilter,
 } from '../src/services/puzzleImport.js';
-import { recordAttempt, resetThemeCache, selectPuzzle } from '../src/services/puzzles.js';
+import { resetThemeCache, selectPuzzle } from '../src/services/puzzles.js';
+import { recordAttempt } from '../src/services/puzzleTraining.js';
 
 const CSV_PATH = new URL('./fixtures/puzzles.csv', import.meta.url);
 const csvLines = () => fs.readFileSync(CSV_PATH, 'utf8').split('\n');
@@ -105,18 +106,14 @@ describe('Puzzle-Import', () => {
   it('findet auch Puzzles unterhalb eines hohen Startwerts', async () => {
     await importPuzzleLines(db, csvLines());
     // random() = 0.99 → Startwert 1697, darüber liegt im Bereich nichts; es muss abwärts gesucht werden.
-    expect(['T0002', 'T0003']).toContain(selectPuzzle(db, { minRating: 1400, maxRating: 1700 }, Date.now(), () => 0.99)?.id);
+    expect(['T0002', 'T0003']).toContain(selectPuzzle(db, { minRating: 1400, maxRating: 1700 }, () => 0.99)?.id);
   });
 
-  it('zeigt kürzlich versuchte und ausgeschlossene Puzzles nicht erneut', async () => {
+  it('liefert nie bereits versuchte oder ausgeschlossene Puzzles', async () => {
     await importPuzzleLines(db, csvLines());
-    const now = Date.now();
-    expect(recordAttempt(db, 'T0002', true, 5000, now)).toBe(true);
-    for (let i = 0; i < 10; i++) expect(selectPuzzle(db, { minRating: 1400, maxRating: 1600 }, now)?.id).toBe('T0003');
-    expect(selectPuzzle(db, { minRating: 1400, maxRating: 1600, excludeIds: ['T0003'] }, now)).toBeNull();
-    // Nach 31 Tagen darf es wieder kommen.
-    const later = now + 31 * 24 * 60 * 60 * 1000;
-    expect(selectPuzzle(db, { minRating: 1400, maxRating: 1600, excludeIds: ['T0003'] }, later)?.id).toBe('T0002');
+    recordAttempt(db, 'T0002', true, 5000);
+    for (let i = 0; i < 10; i++) expect(selectPuzzle(db, { minRating: 1400, maxRating: 1600 })?.id).toBe('T0003');
+    expect(selectPuzzle(db, { minRating: 1400, maxRating: 1600, excludeIds: ['T0003'] })).toBeNull();
   });
 
   it('wandelt Züge, Themen und Eröffnungs-Tags in Listen um', async () => {
@@ -159,7 +156,9 @@ describe('Puzzle-API', () => {
     recordAttempt(db, 'T0001', true, 1000);
     recordAttempt(db, 'T0002', false, 1000);
     const stats = (await app().inject({ method: 'GET', url: '/api/puzzles/stats' })).json<PuzzleStatsResponse>();
-    expect(stats).toMatchObject({ total: 5, minRating: 1200, maxRating: 1913, suggestedRating: 1777, attempts: { total: 2, solved: 1 } });
+    // suggestedRating = eigenes Rating: Start bei 1777 (Lichess), danach durch die zwei Versuche verändert
+    expect(stats).toMatchObject({ total: 5, minRating: 1200, maxRating: 1913, attempts: { total: 2, solved: 1 } });
+    expect(Math.abs(stats.suggestedRating - 1777)).toBeLessThan(200);
     expect(stats.themes.slice(0, 3)).toEqual([
       { theme: 'endgame', count: 2 },
       { theme: 'middlegame', count: 2 },
@@ -172,19 +171,31 @@ describe('Puzzle-API', () => {
     expect(stats.suggestedRating).toBe(1500);
   });
 
-  it('GET /api/puzzles/next liefert ein Puzzle oder null und prüft die Parameter', async () => {
-    const res = (await app().inject({ method: 'GET', url: '/api/puzzles/next?min=1750&max=1850&theme=pin' })).json<NextPuzzleResponse>();
-    expect(res.puzzle?.id).toBe('T0004');
-    const none = (await app().inject({ method: 'GET', url: '/api/puzzles/next?min=100&max=200' })).json<NextPuzzleResponse>();
+  it('GET /api/puzzles/next (manuell) liefert ein Puzzle oder null und prüft die Parameter', async () => {
+    const res = (
+      await app().inject({ method: 'GET', url: '/api/puzzles/next?mode=manual&min=1750&max=1850&theme=pin' })
+    ).json<NextPuzzleResponse>();
+    expect(res).toMatchObject({ kind: 'new', focusTheme: null, range: [1750, 1850], puzzle: { id: 'T0004' } });
+    const none = (await app().inject({ method: 'GET', url: '/api/puzzles/next?mode=manual&min=100&max=200' })).json<NextPuzzleResponse>();
     expect(none.puzzle).toBeNull();
-    expect((await app().inject({ method: 'GET', url: '/api/puzzles/next?min=1600&max=1400' })).statusCode).toBe(400);
-    expect((await app().inject({ method: 'GET', url: '/api/puzzles/next?min=1&max=2&theme=a%20b' })).statusCode).toBe(400);
+    expect((await app().inject({ method: 'GET', url: '/api/puzzles/next?mode=manual&min=1600&max=1400' })).statusCode).toBe(400);
+    expect((await app().inject({ method: 'GET', url: '/api/puzzles/next?mode=manual' })).statusCode).toBe(400);
+    expect((await app().inject({ method: 'GET', url: '/api/puzzles/next?mode=manual&min=1&max=2&theme=a%20b' })).statusCode).toBe(400);
+  });
+
+  it('GET /api/puzzles/next (automatisch) sucht um das eigene Rating', async () => {
+    // Ohne Lichess-Account: Start bei 1500 → Bereich 1400–1600
+    const res = (await app().inject({ method: 'GET', url: '/api/puzzles/next' })).json<NextPuzzleResponse>();
+    expect(res.kind).toBe('new');
+    expect(['T0002', 'T0003']).toContain(res.puzzle?.id);
+    expect(res.range?.[1]! - res.range?.[0]!).toBeGreaterThanOrEqual(200);
   });
 
   it('POST /api/puzzles/:id/attempt speichert den Versuch', async () => {
     const ok = await app().inject({ method: 'POST', url: '/api/puzzles/T0001/attempt', payload: { solved: true, timeMs: 4200 } });
     expect(ok.statusCode).toBe(200);
-    expect(db.select().from(puzzleAttempts).all()).toMatchObject([{ puzzleId: 'T0001', solved: true, timeMs: 4200 }]);
+    expect(ok.json()).toMatchObject({ kind: 'new', rating: { before: 1500 }, review: null });
+    expect(db.select().from(puzzleAttempts).all()).toMatchObject([{ puzzleId: 'T0001', solved: true, timeMs: 4200, kind: 'new' }]);
     expect((await app().inject({ method: 'POST', url: '/api/puzzles/XXXX/attempt', payload: { solved: true, timeMs: 1 } })).statusCode).toBe(404);
     expect((await app().inject({ method: 'POST', url: '/api/puzzles/T0001/attempt', payload: { solved: 'ja' } })).statusCode).toBe(400);
   });

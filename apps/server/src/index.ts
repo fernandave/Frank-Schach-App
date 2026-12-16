@@ -8,6 +8,7 @@ import { HttpClient } from './lib/http.js';
 import { ChesscomClient } from './clients/chesscom.js';
 import { LichessClient } from './clients/lichess.js';
 import { buildApp } from './app.js';
+import { backfillRatings } from './services/puzzleTraining.js';
 
 const db = openDb(databaseFile);
 
@@ -29,6 +30,10 @@ const app = buildApp({
     lichessTokenConfigured: !!env.LICHESS_TOKEN,
   },
 });
+
+// Versuche ohne Rating (z. B. aus der Zeit vor Phase 4) nachträglich bewerten.
+const backfilled = backfillRatings(db);
+if (backfilled > 0) app.log.info(`${backfilled} ältere Puzzle-Versuche nachträglich gewertet.`);
 
 if (!env.CONTACT_EMAIL) {
   app.log.warn('CONTACT_EMAIL ist nicht gesetzt – bitte in der .env eintragen (Chess.com bittet um eine Kontaktangabe).');

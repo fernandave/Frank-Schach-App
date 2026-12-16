@@ -219,6 +219,12 @@ export interface PuzzleStatsResponse {
 /** Antwort von GET /api/puzzles/next. `puzzle` ist null, wenn nichts passt. */
 export interface NextPuzzleResponse {
   puzzle: Puzzle | null;
+  /** "review" = fällige Wiederholung (zählt nicht fürs Rating), "new" = neues Puzzle */
+  kind: 'new' | 'review';
+  /** Im Automatik-Modus: das gezielt geübte Thema (nach Schwächen gewichtet), sonst null */
+  focusTheme: string | null;
+  /** Rating-Bereich, in dem gesucht wurde (bei Wiederholungen null) */
+  range: [number, number] | null;
 }
 
 /** Body von POST /api/puzzles/:id/attempt. */
@@ -227,4 +233,54 @@ export interface PuzzleAttemptBody {
   solved: boolean;
   /** Bedenkzeit in Millisekunden */
   timeMs: number;
+}
+
+// --- Puzzle-Training (Phase 4) -----------------------------------------------
+
+/** Eigenes Puzzle-Rating (Glicko-2). */
+export interface PuzzleRatingInfo {
+  rating: number;
+  /** Rating Deviation; wächst bei Pausen */
+  rd: number;
+  /** true, solange die RD noch hoch ist */
+  provisional: boolean;
+  /** Anzahl gewerteter (neuer) Puzzles */
+  rated: number;
+  /** Startwert: vom Lichess-Puzzle-Rating oder Standard 1500 */
+  seededFrom: 'lichess' | 'default';
+}
+
+/** Leistung in einem Thema. */
+export interface ThemeStat {
+  theme: string;
+  attempts: number;
+  solved: number;
+  /** Gewicht bei der automatischen Auswahl (1 = normal, höher = Schwäche, wird öfter geübt) */
+  weight: number;
+}
+
+/** Antwort von GET /api/puzzles/profile. */
+export interface PuzzleProfileResponse {
+  rating: PuzzleRatingInfo;
+  /** Rating nach jedem gewerteten Puzzle */
+  history: Array<{ t: number; rating: number; rd: number }>;
+  /** Nur Taktik-Themen (ohne Länge, Spielphase usw.), häufigste zuerst */
+  themes: ThemeStat[];
+  /** Gesamt-Lösungsquote neuer Puzzles (0..1), Basis der Themen-Gewichtung */
+  overallSolveRate: number | null;
+  reviews: {
+    /** Jetzt fällig */
+    due: number;
+    /** Insgesamt eingeplant */
+    scheduled: number;
+  };
+}
+
+/** Antwort von POST /api/puzzles/:id/attempt. */
+export interface PuzzleAttemptResponse {
+  kind: 'new' | 'review';
+  /** Nur bei neuen Puzzles: Rating vorher und nachher */
+  rating: { before: number; after: number; rd: number } | null;
+  /** Wiederholungsplan danach: nächster Termin, "learned" (fertig) oder null (keine Wiederholung) */
+  review: { dueAt: string; intervalDays: number } | 'learned' | null;
 }

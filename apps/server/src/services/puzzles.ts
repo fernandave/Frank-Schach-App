@@ -1,10 +1,11 @@
 /**
- * Puzzles: Auswahl, Statistik und eigene Versuche.
+ * Puzzles: zufällige Auswahl im Rating-Bereich und Statistik der Datenbank.
  *
- * Auswahl (Phase 3, einfach): zufälliges Puzzle im gewünschten
- * Rating-Bereich, optional mit Thema. Puzzles, die in den letzten 30 Tagen
- * schon versucht wurden, werden übersprungen. Ab Phase 4 kommt hier ein
- * eigenes Glicko-2-Rating mit Themen-Gewichtung hinzu.
+ * `selectPuzzle` liefert ein noch NIE versuchtes Puzzle im gewünschten
+ * Rating-Bereich, optional mit Thema. (Bereits versuchte Puzzles kommen nur
+ * über die Wiederholungen zurück, siehe puzzleTraining.ts; sonst würde ein
+ * bekanntes Puzzle erneut gewertet.) Rating, Themen-Gewichtung und
+ * Wiederholungen stehen in puzzleTraining.ts.
  *
  * Damit das auch bei Hunderttausenden Puzzles schnell bleibt, wird nicht
  * "ORDER BY random()" über alles gemacht, sondern ein zufälliger Startwert
@@ -13,11 +14,8 @@
 import { count, eq, max, min } from 'drizzle-orm';
 import type { Puzzle, PuzzleStatsResponse } from '@schach/shared';
 import type { Db } from '../db/client.js';
-import { accounts, puzzleAttempts, puzzles } from '../db/schema.js';
+import { puzzles } from '../db/schema.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** Wie lange ein versuchtes Puzzle nicht erneut gezeigt wird. */
-export const REPEAT_AFTER_DAYS = 30;
 /** Aus so vielen Kandidaten ab dem Startwert wird zufällig gewählt. */
 const CANDIDATES = 20;
 
@@ -51,10 +49,10 @@ export interface PuzzleSelection {
 }
 
 /**
- * Wählt ein zufälliges, nicht kürzlich versuchtes Puzzle.
+ * Wählt ein zufälliges, noch nie versuchtes Puzzle.
  * Gibt null zurück, wenn im Bereich nichts passt.
  */
-export function selectPuzzle(db: Db, sel: PuzzleSelection, now = Date.now(), random = Math.random): Puzzle | null {
+export function selectPuzzle(db: Db, sel: PuzzleSelection, random = Math.random): Puzzle | null {
   if (sel.theme && !THEME_PATTERN.test(sel.theme)) throw new Error(`Ungültiges Thema: ${sel.theme}`);
   const lo = Math.min(sel.minRating, sel.maxRating);
   const hi = Math.max(sel.minRating, sel.maxRating);
@@ -62,14 +60,13 @@ export function selectPuzzle(db: Db, sel: PuzzleSelection, now = Date.now(), ran
   const exclude = sel.excludeIds ?? [];
 
   const where = [
-    'NOT EXISTS (SELECT 1 FROM puzzle_attempts a WHERE a.puzzle_id = p.id AND a.attempted_at >= @recent)',
+    'NOT EXISTS (SELECT 1 FROM puzzle_attempts a WHERE a.puzzle_id = p.id)',
     sel.theme ? "(' ' || p.themes || ' ') LIKE @theme" : null,
     exclude.length ? `p.id NOT IN (${exclude.map((_, i) => `@ex${i}`).join(', ')})` : null,
   ]
     .filter(Boolean)
     .join(' AND ');
   const params: Record<string, string | number> = {
-    recent: now - REPEAT_AFTER_DAYS * DAY_MS,
     start,
     lo,
     hi,
@@ -95,6 +92,11 @@ export function selectPuzzle(db: Db, sel: PuzzleSelection, now = Date.now(), ran
   return row ? toPuzzle(row) : null;
 }
 
+export function getPuzzle(db: Db, id: string): Puzzle | null {
+  const row = db.select().from(puzzles).where(eq(puzzles.id, id)).get();
+  return row ? toPuzzle(row) : null;
+}
+
 /** Themen-Zählung ist bei vielen Puzzles teuer; daher zwischengespeichert, bis sich die Anzahl ändert. */
 let themeCache: { total: number; themes: PuzzleStatsResponse['themes'] } | null = null;
 
@@ -117,7 +119,11 @@ export function resetThemeCache(): void {
   themeCache = null;
 }
 
-export function puzzleStats(db: Db): PuzzleStatsResponse {
+/**
+ * Überblick über die Datenbank. `suggestedRating` ist das eigene
+ * Puzzle-Rating (siehe puzzleTraining.ts), das der Aufrufer übergibt.
+ */
+export function puzzleStats(db: Db, suggestedRating: number): PuzzleStatsResponse {
   const agg = db
     .select({ total: count(), minRating: min(puzzles.rating), maxRating: max(puzzles.rating) })
     .from(puzzles)
@@ -125,25 +131,12 @@ export function puzzleStats(db: Db): PuzzleStatsResponse {
   const attempts = db.$client
     .prepare('SELECT COUNT(*) AS total, COALESCE(SUM(solved), 0) AS solved FROM puzzle_attempts')
     .get() as { total: number; solved: number };
-
-  // Vorschlag: aktuelles Lichess-Puzzle-Rating, sonst 1500.
-  const lichess = db.select().from(accounts).where(eq(accounts.platform, 'lichess')).get();
-  const puzzleRating = lichess?.currentRatings.find((r) => r.timeClass === 'puzzle')?.rating;
-
   return {
     total: agg.total,
     minRating: agg.minRating ?? null,
     maxRating: agg.maxRating ?? null,
     themes: agg.total ? countThemes(db, agg.total) : [],
-    suggestedRating: puzzleRating ?? 1500,
+    suggestedRating: Math.round(suggestedRating),
     attempts,
   };
-}
-
-/** Speichert einen Versuch. Gibt false zurück, wenn es das Puzzle nicht gibt. */
-export function recordAttempt(db: Db, puzzleId: string, solved: boolean, timeMs: number, now = Date.now()): boolean {
-  const exists = db.select({ id: puzzles.id }).from(puzzles).where(eq(puzzles.id, puzzleId)).get();
-  if (!exists) return false;
-  db.insert(puzzleAttempts).values({ puzzleId, solved, timeMs: Math.round(timeMs), attemptedAt: now }).run();
-  return true;
 }

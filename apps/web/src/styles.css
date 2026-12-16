@@ -509,3 +509,61 @@ h1 {
   padding: 8px 12px;
   font-size: 0.9rem;
 }
+
+/* --- Phase 4: Puzzle-Training ------------------------------------------------ */
+
+.chip-strong {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.outcome {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
+
+.mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.mode-switch button {
+  font: inherit;
+  font-size: 0.875rem;
+  background: var(--card);
+  color: var(--muted);
+  border: 0;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.mode-switch button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.rate-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  min-width: 80px;
+}
+
+.rate-bar > div:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.rate-bar > div:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.rate-bar > div:only-child {
+  border-radius: 4px;
+}

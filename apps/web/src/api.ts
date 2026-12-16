@@ -9,6 +9,8 @@ import type {
   NextPuzzleResponse,
   Platform,
   PuzzleAttemptBody,
+  PuzzleAttemptResponse,
+  PuzzleProfileResponse,
   PuzzleStatsResponse,
   SyncResponse,
 } from '@schach/shared';
@@ -45,14 +47,25 @@ export function fetchPuzzleStats(): Promise<PuzzleStatsResponse> {
   return request('/api/puzzles/stats');
 }
 
-export function fetchNextPuzzle(min: number, max: number, theme?: string, exclude: string[] = []): Promise<NextPuzzleResponse> {
-  const params = new URLSearchParams({ min: String(min), max: String(max) });
-  if (theme) params.set('theme', theme);
+export function fetchPuzzleProfile(): Promise<PuzzleProfileResponse> {
+  return request('/api/puzzles/profile');
+}
+
+/** Automatisch: Wiederholungen + eigenes Rating ±100. Manuell: fester Bereich, optional Thema. */
+export type PuzzleMode = { mode: 'auto' } | { mode: 'manual'; min: number; max: number; theme?: string };
+
+export function fetchNextPuzzle(mode: PuzzleMode, exclude: string[] = []): Promise<NextPuzzleResponse> {
+  const params = new URLSearchParams({ mode: mode.mode });
+  if (mode.mode === 'manual') {
+    params.set('min', String(Math.min(mode.min, mode.max)));
+    params.set('max', String(Math.max(mode.min, mode.max)));
+    if (mode.theme) params.set('theme', mode.theme);
+  }
   if (exclude.length) params.set('exclude', exclude.join(','));
   return request(`/api/puzzles/next?${params}`);
 }
 
-export function postPuzzleAttempt(id: string, body: PuzzleAttemptBody): Promise<{ ok: true }> {
+export function postPuzzleAttempt(id: string, body: PuzzleAttemptBody): Promise<PuzzleAttemptResponse> {
   return request(`/api/puzzles/${encodeURIComponent(id)}/attempt`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

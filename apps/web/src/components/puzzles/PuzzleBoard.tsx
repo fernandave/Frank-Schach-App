@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Chessboard, type PieceDropHandlerArgs, type SquareHandlerArgs } from 'react-chessboard';
-import type { Puzzle } from '@schach/shared';
+import type { Puzzle, PuzzleAttemptResponse } from '@schach/shared';
 import { PuzzleSession, themeLabel } from '@schach/shared/puzzle';
 
 /** Pause, bevor der Gegner zieht (ms) */
@@ -39,9 +39,45 @@ interface Props {
   /** Wird pro Puzzle genau einmal aufgerufen, sobald das Ergebnis feststeht. */
   onResult: (puzzleId: string, solved: boolean, timeMs: number) => void;
   onNext: () => void;
+  /** "review" = Wiederholung eines früher nicht gelösten Puzzles */
+  kind: 'new' | 'review';
+  /** Gezielt geübtes Thema (Automatik-Modus); wird erst nach dem Lösen genannt */
+  focusTheme: string | null;
+  /** Antwort des Servers auf den Versuch (Rating-Änderung, Wiederholungsplan) */
+  outcome: PuzzleAttemptResponse | null;
 }
 
-export function PuzzleBoard({ puzzle, onResult, onNext }: Props) {
+const dayCount = (iso: string) => Math.max(1, Math.round((Date.parse(iso) - Date.now()) / (24 * 60 * 60 * 1000)));
+
+/** Text zum Ergebnis: Rating-Änderung und Wiederholungsplan. */
+function OutcomeText({ outcome }: { outcome: PuzzleAttemptResponse }) {
+  const delta = outcome.rating ? outcome.rating.after - outcome.rating.before : 0;
+  return (
+    <div className="outcome">
+      {outcome.rating ? (
+        <div>
+          Dein Rating: {outcome.rating.before} → <strong>{outcome.rating.after}</strong>{' '}
+          <span className={delta > 0 ? 'delta-up' : delta < 0 ? 'delta-down' : ''}>
+            ({delta > 0 ? `+${delta}` : delta})
+          </span>
+        </div>
+      ) : (
+        <div className="muted" style={{ margin: 0 }}>
+          Wiederholung: zählt nicht fürs Rating.
+        </div>
+      )}
+      {outcome.review === 'learned' && <div>Gelernt! Dieses Puzzle kommt nicht wieder.</div>}
+      {outcome.review && outcome.review !== 'learned' && (
+        <div>
+          Kommt in {dayCount(outcome.review.dueAt) === 1 ? '1 Tag' : `${dayCount(outcome.review.dueAt)} Tagen`} zur
+          Wiederholung.
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PuzzleBoard({ puzzle, onResult, onNext, kind, focusTheme, outcome }: Props) {
   const session = useMemo(() => new PuzzleSession(puzzle), [puzzle]);
   const [, setVersion] = useState(0);
   const rerender = () => setVersion((v) => v + 1);
@@ -211,6 +247,12 @@ export function PuzzleBoard({ puzzle, onResult, onNext }: Props) {
       </div>
 
       <aside className="card puzzle-side">
+        {kind === 'review' && <span className="chip chip-strong">↻ Wiederholung</span>}
+        {kind === 'new' && focusTheme && (
+          <span className="chip chip-strong" title="Nach deinen Schwächen ausgewählt">
+            {finished ? `Fokus-Thema: ${themeLabel(focusTheme)}` : 'Fokus-Thema (wird nach dem Lösen verraten)'}
+          </span>
+        )}
         <p className="muted" style={{ margin: 0 }}>
           Du spielst
         </p>
@@ -218,6 +260,7 @@ export function PuzzleBoard({ puzzle, onResult, onNext }: Props) {
         <p className={`message ${feedback === 'wrong' ? 'error' : feedback === 'solved' ? 'ok' : feedback === 'failed' ? 'warn' : ''}`} role="status">
           {FEEDBACK_TEXT[feedback]}
         </p>
+        {outcome && <OutcomeText outcome={outcome} />}
 
         <div className="button-row">
           <button className="button secondary" onClick={showHint} disabled={!playerTurn}>
