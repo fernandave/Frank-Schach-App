@@ -12,7 +12,7 @@
  * angewendet.
  */
 import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
-import type { CurrentRating, Platform, TimeClass } from '@schach/shared';
+import type { AnalyzedMove, CurrentRating, GamePhase, Platform, TimeClass } from '@schach/shared';
 
 /** Ein verbundener Account pro Plattform. */
 export const accounts = sqliteTable('accounts', {
@@ -162,4 +162,61 @@ export const puzzleReviews = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('puzzle_reviews_due').on(t.dueAt)],
+);
+
+/**
+ * Stockfish-Analyse einer eigenen Partie (Phase 5). Eine Zeile pro Partie,
+ * wird nur geschrieben, wenn die Analyse vollständig ist.
+ */
+export const gameAnalyses = sqliteTable('game_analyses', {
+  gameId: text('game_id').primaryKey(),
+  analyzedAt: integer('analyzed_at').notNull(),
+  /** Engine und Suchbudget, damit spätere Analysen mit anderen Einstellungen erkennbar sind */
+  engine: text('engine').notNull(),
+  nodes: integer('nodes').notNull(),
+  /** Partie-Genauigkeit (0–100) für mich bzw. den Gegner */
+  accuracy: real('accuracy'),
+  opponentAccuracy: real('opponent_accuracy'),
+  /** Eigene Fehler */
+  inaccuracies: integer('inaccuracies').notNull(),
+  mistakes: integer('mistakes').notNull(),
+  blunders: integer('blunders').notNull(),
+  /** Gewinnwahrscheinlichkeit für Weiß in der Startstellung */
+  startWin: real('start_win').notNull(),
+  /** Alle Halbzüge mit Bewertung (JSON) */
+  moves: text('moves', { mode: 'json' }).$type<AnalyzedMove[]>().notNull(),
+});
+
+/**
+ * Trainingsaufgaben aus eigenen Fehlern: Stellung vor dem Fehler, in der es
+ * genau einen klar besten Zug gab. Mit eigenem Wiederholungsplan.
+ */
+export const mistakeTasks = sqliteTable(
+  'mistake_tasks',
+  {
+    /** "<gameId>#<ply>" */
+    id: text('id').primaryKey(),
+    gameId: text('game_id').notNull(),
+    /** Halbzug des eigenen Fehlers */
+    ply: integer('ply').notNull(),
+    /** Stellung vor dem letzten Zug des Gegners (wie bei Lichess-Puzzles) */
+    fen: text('fen').notNull(),
+    /** [Zug des Gegners, bester Zug] in UCI */
+    moves: text('moves', { mode: 'json' }).$type<string[]>().notNull(),
+    severity: text('severity').$type<'mistake' | 'blunder'>().notNull(),
+    phase: text('phase').$type<GamePhase>().notNull(),
+    playedSan: text('played_san').notNull(),
+    bestSan: text('best_san').notNull(),
+    winBest: real('win_best').notNull(),
+    winPlayed: real('win_played').notNull(),
+    createdAt: integer('created_at').notNull(),
+    /** Wiederholungsplan: null = noch nie geübt */
+    intervalDays: integer('interval_days'),
+    dueAt: integer('due_at'),
+    attempts: integer('attempts').notNull().default(0),
+    solved: integer('solved').notNull().default(0),
+    lastAttemptAt: integer('last_attempt_at'),
+    learned: integer('learned', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [index('mistake_tasks_game').on(t.gameId), index('mistake_tasks_due').on(t.dueAt)],
 );

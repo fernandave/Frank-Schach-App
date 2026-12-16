@@ -35,6 +35,8 @@ const EnvSchema = z.object({
   CONTACT_EMAIL: optionalString,
   /** Persönliches Lichess-API-Token (Scope puzzle:read). Optional in Phase 1. */
   LICHESS_TOKEN: optionalString,
+  /** Anzahl paralleler Stockfish-Prozesse für die Partie-Analyse (Standard: Kerne − 1, max. 4). */
+  ANALYSIS_WORKERS: z.coerce.number().int().min(1).max(32).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

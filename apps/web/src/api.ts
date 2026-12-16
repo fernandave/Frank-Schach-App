@@ -4,6 +4,12 @@
  */
 import type {
   AccountsResponse,
+  AnalysisStartRequest,
+  AnalysisStatus,
+  AnalysisSummaryResponse,
+  GameAnalysisResponse,
+  MistakeAttemptResponse,
+  NextMistakeResponse,
   DashboardQuery,
   DashboardResponse,
   NextPuzzleResponse,
@@ -67,6 +73,48 @@ export function fetchNextPuzzle(mode: PuzzleMode, exclude: string[] = []): Promi
 
 export function postPuzzleAttempt(id: string, body: PuzzleAttemptBody): Promise<PuzzleAttemptResponse> {
   return request(`/api/puzzles/${encodeURIComponent(id)}/attempt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+// ----- Partie-Analyse (Phase 5) -----
+
+export function fetchAnalysisSummary(): Promise<AnalysisSummaryResponse> {
+  return request('/api/analysis/summary');
+}
+
+export function fetchAnalysisStatus(): Promise<AnalysisStatus> {
+  return request('/api/analysis/status');
+}
+
+export async function startAnalysis(body: AnalysisStartRequest): Promise<AnalysisStatus> {
+  const res = await fetch('/api/analysis/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as AnalysisStatus | { error: string };
+  if (!res.ok) throw new Error('error' in data ? data.error : `HTTP ${res.status}`);
+  return data as AnalysisStatus;
+}
+
+export function cancelAnalysis(): Promise<AnalysisStatus> {
+  return request('/api/analysis/cancel', { method: 'POST' });
+}
+
+export function fetchGameAnalysis(gameId: string): Promise<GameAnalysisResponse> {
+  return request(`/api/analysis/games/${encodeURIComponent(gameId)}`);
+}
+
+export function fetchNextMistake(exclude: string[] = []): Promise<NextMistakeResponse> {
+  const qs = exclude.length ? `?exclude=${encodeURIComponent(exclude.join(','))}` : '';
+  return request(`/api/mistakes/next${qs}`);
+}
+
+export function postMistakeAttempt(id: string, body: PuzzleAttemptBody): Promise<MistakeAttemptResponse> {
+  return request(`/api/mistakes/${encodeURIComponent(id)}/attempt`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

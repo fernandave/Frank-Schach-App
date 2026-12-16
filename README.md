@@ -2,7 +2,7 @@
 
 Eine persönliche Web-App, um den eigenen Schachfortschritt auf **Chess.com** und **Lichess** zu verfolgen und gezielt Taktik zu trainieren. Läuft lokal auf deinem Rechner, deine Daten liegen in einer SQLite-Datei.
 
-> **Stand: Phase 4.** Die App verbindet beide Accounts, importiert alle deine Partien und zeigt ein Dashboard mit Rating-Verläufen, Bilanz, Weiß vs. Schwarz und Eröffnungen. Dazu kommt ein Taktiktraining mit über einer Million Puzzles aus der Lichess-Datenbank, mit eigenem Puzzle-Rating (Glicko-2), Wiederholung verpatzter Puzzles und gezieltem Training deiner schwachen Themen (siehe [Fahrplan](#fahrplan)).
+> **Stand: Phase 5 (alle Phasen fertig).** Die App verbindet beide Accounts, importiert alle deine Partien und zeigt ein Dashboard mit Rating-Verläufen, Bilanz, Weiß vs. Schwarz und Eröffnungen. Dazu kommt ein Taktiktraining mit über einer Million Puzzles aus der Lichess-Datenbank, mit eigenem Puzzle-Rating (Glicko-2), Wiederholung verpatzter Puzzles und gezieltem Training deiner schwachen Themen. Außerdem analysiert Stockfish deine Partien und macht aus deinen Fehlern Trainingsaufgaben (siehe [Fahrplan](#fahrplan)).
 
 ---
 
@@ -38,6 +38,7 @@ cp .env.example .env        # Windows (PowerShell): Copy-Item .env.example .env
 | `LICHESS_USERNAME` | Dein Lichess-Benutzername |
 | `CONTACT_EMAIL` | Eine Kontaktadresse. Sie wird im User-Agent der API-Anfragen mitgeschickt, damit Chess.com/Lichess sich bei Problemen melden können, statt dich zu sperren. |
 | `LICHESS_TOKEN` | *Empfohlen.* Persönliches Lichess-Token mit dem Scope `puzzle:read`. Ohne Token lieferte Lichess im Test den Rating-Verlauf teils leer. Für das Puzzle-Dashboard ist es Pflicht. [Hier erstellen](https://lichess.org/account/oauth/token/create?scopes[]=puzzle:read). |
+| `ANALYSIS_WORKERS` | *Optional.* Wie viele Stockfish-Prozesse die Partie-Analyse parallel nutzt. Standard: Anzahl CPU-Kerne minus 1, höchstens 4. |
 
 > 🔒 Die `.env` steht in `.gitignore` und wird **nie** eingecheckt. Das Token wird nur vom Backend benutzt und nie an den Browser geschickt.
 
@@ -122,6 +123,24 @@ Fester Rating-Bereich und optional ein **Thema** (Gabel, Fesselung, Matt in 2, �
 - Darunter: Rating-Verlauf und eine Tabelle je Thema mit Lösungsquote und ob es öfter oder seltener drankommt.
 - Versuche aus Phase 3 werden beim ersten Start einmalig nachträglich gewertet.
 
+## Partien analysieren (Stockfish)
+
+Im Reiter **Analyse** prüft [Stockfish](https://stockfishchess.org/) deine Partien. Die Engine läuft lokal im Backend (WebAssembly-Version aus dem npm-Paket `stockfish`, kein Download nötig).
+
+- **Starten:** Anzahl wählen (die neuesten noch nicht analysierten Partien) und Zeitkontrollen ankreuzen (Bullet ist anfangs abgewählt). Die Analyse läuft im Hintergrund; jede fertige Partie wird sofort gespeichert. Abbrechen ist jederzeit möglich, schon analysierte Partien werden nie doppelt gerechnet.
+- **Dauer:** etwa 15–20 Sekunden pro Partie und Engine (150.000 Knoten pro Stellung). Mit 3 Engines also rund 25 Partien in 3 Minuten. Alle Partien auf einmal dauern bei einigen Tausend Partien mehrere Stunden; lieber in Etappen.
+- **Bewertung wie bei Lichess:** Aus der Engine-Bewertung wird die Gewinnchance berechnet. Verliert ein Zug 5 / 10 / 15 Prozentpunkte davon, ist er eine **Ungenauigkeit (?!) / ein Fehler (?) / ein Patzer (??)**. Die **Genauigkeit** (0–100 %) folgt der [Lichess-Formel](https://lichess.org/page/accuracy).
+- **Übersicht:** deine Genauigkeit, Fehler pro Partie, Fehler nach Spielphase (Eröffnung = erste 10 Züge, Endspiel = wenig Material), Werte je Zeitkontrolle, Verlauf pro Monat und die Liste der analysierten Partien.
+- **Partieansicht:** Brett mit Pfeil für den besten Zug, Zugliste mit Markierungen, Kurve der Gewinnchance. Mit ← / → blättern, Klick in die Kurve springt zum Zug.
+
+### Aufgaben aus eigenen Fehlern
+
+Bei jedem eigenen Fehler oder Patzer prüft die App, ob es in der Stellung **genau einen klar besten Zug** gab (mindestens 10 Prozentpunkte besser als der zweitbeste) und ob die Stellung nicht schon verloren war. Nur dann wird daraus eine Aufgabe. Du findest sie unter **Puzzles → Eigene Fehler** (oder „Jetzt üben“ in der Analyse):
+
+- Wie bei einem Puzzle macht zuerst der Gegner seinen Zug aus der Partie, dann suchst du den besten Zug.
+- Gelöst → nächste Wiederholung in 3, dann 8, 20, 50 Tagen; danach gilt die Aufgabe als gelernt. Nicht gelöst → morgen wieder.
+- Aufgaben zählen nicht fürs Puzzle-Rating. Nach dem Lösen siehst du, was du gespielt hast, was besser war, und kannst direkt zur Partie-Analyse springen.
+
 ## Befehle
 
 | Befehl | Was er tut |
@@ -148,7 +167,9 @@ schach-app/
 │  │  │  ├─ lib/openings.ts Eröffnungsnamen vereinheitlichen
 │  │  │  ├─ lib/zstd.ts    Entpacken der Puzzle-Datei (mehrere zstd-Frames)
 │  │  │  ├─ lib/glicko2.ts Glicko-2-Rating für Puzzles
-│  │  │  ├─ services/      Sync, Partie-Import, Dashboard, Puzzle-Import, -Auswahl und -Training
+│  │  │  ├─ lib/engine.ts  Stockfish als Kindprozess (UCI)
+│  │  │  ├─ lib/evaluation.ts Gewinnchance, Genauigkeit, Einstufung der Züge
+│  │  │  ├─ services/      Sync, Partie-Import, Dashboard, Puzzles, Partie-Analyse
 │  │  │  ├─ scripts/       Kommandozeilen-Skripte (Puzzle-Import)
 │  │  │  ├─ app.ts         Routen (/api/...)
 │  │  │  └─ index.ts       Startpunkt
@@ -182,6 +203,8 @@ schach-app/
 | Reiter Puzzles: „Noch keine Puzzles importiert“ | `npm run puzzles:import` ausführen, danach die Seite neu laden |
 | „Keine neuen Puzzles in diesem Bereich“ | Im Modus Manuell den Rating-Bereich vergrößern oder ein anderes Thema wählen |
 | Puzzle-Import bricht mit Download-Fehler ab | Netzwerk prüfen und erneut starten (oder die Datei im Browser laden und `--file` nutzen). Bereits importierte Puzzles bleiben erhalten. |
+| Analyse ist sehr langsam / Rechner wird laut | `ANALYSIS_WORKERS=1` in der `.env` setzen (weniger parallele Engines) oder weniger Partien auf einmal analysieren. |
+| „Keine Engine verfügbar“ | `npm install` erneut ausführen (installiert das Paket `stockfish`). |
 | Änderungen an der `.env` wirken nicht | Server neu starten (`Strg + C`, dann `npm run dev`). |
 | `fetch failed` hinter einem Firmen-Proxy | Node 22.21+ mit `NODE_USE_ENV_PROXY=1 npm run dev` starten, damit Node die Proxy-Variablen beachtet. |
 
@@ -191,9 +214,10 @@ schach-app/
 - [x] **Phase 2:** Dashboard: Rating-Verläufe (Recharts), Siege/Remis/Niederlagen, Weiß vs. Schwarz, Eröffnungen mit Score, inkrementeller Partie-Import
 - [x] **Phase 3:** Import der Lichess-Puzzle-Datenbank, interaktives Brett (chess.js + react-chessboard)
 - [x] **Phase 4:** Eigenes Puzzle-Rating (Glicko-2), Auswahl ±100, Schwächen-Themen, Spaced Repetition
-- [ ] **Phase 5 (optional):** Analyse eigener Partien mit Stockfish (WASM), Trainingsaufgaben aus eigenen Patzern
+- [x] **Phase 5:** Analyse eigener Partien mit Stockfish (WASM), Trainingsaufgaben aus eigenen Fehlern
 
 ## Lizenzen & Daten
 
 - Die Lichess-Puzzle-Datenbank ([database.lichess.org](https://database.lichess.org/#puzzles)) ist gemeinfrei (CC0).
 - Daten von Chess.com und Lichess werden nur für den persönlichen Gebrauch lokal gespeichert.
+- [Stockfish](https://stockfishchess.org/) (hier als [Stockfish.js](https://github.com/nmrugg/stockfish.js)) steht unter der GPLv3. Die App startet es als eigenes Programm aus `node_modules`; es ist nicht Teil dieses Repos.

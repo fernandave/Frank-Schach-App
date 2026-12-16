@@ -9,6 +9,9 @@ import { ChesscomClient } from './clients/chesscom.js';
 import { LichessClient } from './clients/lichess.js';
 import { buildApp } from './app.js';
 import { backfillRatings } from './services/puzzleTraining.js';
+import { availableParallelism } from 'node:os';
+import { STOCKFISH_NAME, StockfishEngine } from './lib/engine.js';
+import { AnalysisQueue } from './services/analysisQueue.js';
 
 const db = openDb(databaseFile);
 
@@ -19,7 +22,18 @@ const lichess = new LichessClient(
   new HttpClient({ userAgent: userAgent(), token: env.LICHESS_TOKEN, minIntervalMs: 300, baseBackoffMs: 60_000, maxRetries: 1 }),
 );
 
+// Partie-Analyse: ein Stockfish-Prozess je Worker. Standard: alle Kerne bis auf einen, höchstens 4.
+const analysisWorkers = env.ANALYSIS_WORKERS ?? Math.max(1, Math.min(4, availableParallelism() - 1));
+let logAnalysis: (msg: string) => void = console.warn;
+const analysis = new AnalysisQueue(db, {
+  createEngine: () => new StockfishEngine(),
+  engineName: STOCKFISH_NAME,
+  workers: analysisWorkers,
+  log: (msg) => logAnalysis(msg),
+});
+
 const app = buildApp({
+  analysis,
   db,
   chesscom,
   lichess,
@@ -30,6 +44,16 @@ const app = buildApp({
     lichessTokenConfigured: !!env.LICHESS_TOKEN,
   },
 });
+
+logAnalysis = (msg) => app.log.warn(msg);
+
+// Laufende Analyse beim Beenden sauber stoppen (Engine-Prozesse schließen).
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    analysis.cancel();
+    void analysis.idle().finally(() => process.exit(0));
+  });
+}
 
 // Versuche ohne Rating (z. B. aus der Zeit vor Phase 4) nachträglich bewerten.
 const backfilled = backfillRatings(db);

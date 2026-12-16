@@ -45,7 +45,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Mindest-RD für den Startwert aus Lichess (unsere Wertung weicht leicht ab) */
 const SEED_MIN_RD = 100;
 /** Ab diesem Abstand gilt ein Puzzle als gelernt */
-const LEARNED_AFTER_DAYS = 60;
+export const LEARNED_AFTER_DAYS = 60;
 /** Anteil der automatischen Puzzles mit Themen-Vorgabe */
 export const FOCUS_SHARE = 0.6;
 /** Suchbreiten um das eigene Rating */

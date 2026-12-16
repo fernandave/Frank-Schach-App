@@ -9,17 +9,27 @@ import type { NextPuzzleResponse, PuzzleAttemptResponse, PuzzleProfileResponse, 
 import { themeLabel } from '@schach/shared/puzzle';
 import { fetchNextPuzzle, fetchPuzzleProfile, fetchPuzzleStats, postPuzzleAttempt, type PuzzleMode } from '../../api';
 import { PuzzleBoard } from './PuzzleBoard';
+import { OutcomeText, PuzzleChips, PuzzleDetails } from './LichessPuzzleInfo';
+import { MistakeTrainer } from './MistakeTrainer';
 import { PuzzleStats } from './PuzzleStats';
 
 const RANGE = 100;
 /** Gerade gezeigte IDs nicht sofort erneut liefern (z. B. nach "Überspringen"). */
 const RECENT_LIMIT = 30;
 
-export function PuzzleTrainer() {
+export type TrainerMode = 'auto' | 'manual' | 'mistakes';
+
+export function PuzzleTrainer({
+  onOpenGame,
+  initialMode = 'auto',
+}: {
+  onOpenGame: (gameId: string, ply?: number) => void;
+  initialMode?: TrainerMode;
+}) {
   const [stats, setStats] = useState<PuzzleStatsResponse | null>(null);
   const [profile, setProfile] = useState<PuzzleProfileResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<'auto' | 'manual'>('auto');
+  const [mode, setMode] = useState<TrainerMode>(initialMode);
   const [minRating, setMinRating] = useState(1400);
   const [maxRating, setMaxRating] = useState(1600);
   const [theme, setTheme] = useState('');
@@ -65,14 +75,20 @@ export function PuzzleTrainer() {
   // Erstes Puzzle (automatisch), sobald Puzzles vorhanden sind.
   const initialized = useRef(false);
   useEffect(() => {
-    if (initialized.current || !stats?.total) return;
+    if (initialized.current || !stats?.total || mode === 'mistakes') return;
     initialized.current = true;
-    void loadNext({ mode: 'auto' });
-  }, [stats, loadNext]);
+    void loadNext(mode === 'manual' ? { mode: 'manual', min: minRating, max: maxRating } : { mode: 'auto' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim ersten Mal (bzw. erstem Wechsel weg von "Eigene Fehler")
+  }, [stats, loadNext, mode]);
+
+  const countSession = useCallback(
+    (solved: boolean) => setSession((s) => ({ solved: s.solved + (solved ? 1 : 0), total: s.total + 1 })),
+    [],
+  );
 
   const onResult = useCallback(
     (puzzleId: string, solved: boolean, timeMs: number) => {
-      setSession((s) => ({ solved: s.solved + (solved ? 1 : 0), total: s.total + 1 }));
+      countSession(solved);
       postPuzzleAttempt(puzzleId, { solved, timeMs })
         .then((res) => {
           if (currentId.current === puzzleId) setOutcome(res);
@@ -80,7 +96,7 @@ export function PuzzleTrainer() {
         })
         .catch(showError);
     },
-    [refreshProfile],
+    [refreshProfile, countSession],
   );
 
   if (error && !stats) return <p className="message error">{error}</p>;
@@ -140,8 +156,15 @@ export function PuzzleTrainer() {
           <button aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>
             Manuell
           </button>
+          <button aria-pressed={mode === 'mistakes'} onClick={() => setMode('mistakes')}>
+            Eigene Fehler
+          </button>
         </div>
-        {mode === 'auto' ? (
+        {mode === 'mistakes' ? (
+          <span className="muted" style={{ margin: 0 }}>
+            Stellungen aus deinen Partien, in denen du danebengegriffen hast. Zählen nicht fürs Rating.
+          </span>
+        ) : mode === 'auto' ? (
           <span className="muted" style={{ margin: 0 }}>
             Wiederholungen zuerst, sonst dein Rating ±{RANGE}, Schwächen öfter.
           </span>
@@ -168,30 +191,34 @@ export function PuzzleTrainer() {
             </label>
           </>
         )}
-        <button className="button secondary" onClick={() => void loadNext(currentMode())}>
-          Neues Puzzle
-        </button>
+        {mode !== 'mistakes' && (
+          <button className="button secondary" onClick={() => void loadNext(currentMode())}>
+            Neues Puzzle
+          </button>
+        )}
       </div>
 
+      {mode === 'mistakes' && <MistakeTrainer onOpenGame={onOpenGame} onSession={countSession} />}
+
       {error && <p className="message error">{error}</p>}
-      {current && !current.puzzle && (
+      {mode !== 'mistakes' && current && !current.puzzle && (
         <p className="message warn">
           Keine neuen Puzzles in diesem Bereich. Wähle einen größeren Rating-Bereich oder ein anderes Thema.
         </p>
       )}
-      {current?.puzzle && (
+      {mode !== 'mistakes' && current?.puzzle && (
         <PuzzleBoard
           key={current.puzzle.id}
           puzzle={current.puzzle}
-          kind={current.kind}
-          focusTheme={current.focusTheme}
-          outcome={outcome}
+          header={(finished) => <PuzzleChips kind={current.kind} focusTheme={current.focusTheme} finished={finished} />}
+          outcome={outcome && <OutcomeText outcome={outcome} />}
+          details={(finished) => <PuzzleDetails puzzle={current.puzzle!} finished={finished} />}
           onResult={onResult}
           onNext={() => void loadNext(currentMode())}
         />
       )}
 
-      {profile && <PuzzleStats profile={profile} />}
+      {profile && mode !== 'mistakes' && <PuzzleStats profile={profile} />}
     </div>
   );
 }

@@ -10,7 +10,7 @@
  * wenn er sofort matt setzt.
  */
 import { Chess, type Move } from 'chess.js';
-import type { PieceColor, Puzzle } from './index.js';
+import type { PieceColor, PuzzleLine } from './index.js';
 
 export type PuzzleStatus = 'opponent' | 'player' | 'solved';
 
@@ -45,7 +45,7 @@ export class PuzzleSession {
   /** Letzter gespielter Zug (für die Hervorhebung auf dem Brett) */
   lastMove: Move | null = null;
 
-  constructor(readonly puzzle: Puzzle) {
+  constructor(readonly puzzle: PuzzleLine) {
     this.chess = new Chess(puzzle.fen);
     // Der Spieler hat die Farbe, die NACH dem ersten (gegnerischen) Zug am Zug ist.
     this.playerColor = this.chess.turn() === 'w' ? 'black' : 'white';

@@ -187,6 +187,15 @@ export interface DashboardResponse {
 // --- Puzzles (Phase 3) -------------------------------------------------------
 
 /** Ein Puzzle aus der Lichess-Puzzle-Datenbank (CC0). */
+/** Das Minimum, das das Puzzle-Brett braucht (Lichess-Puzzle oder Aufgabe aus eigener Partie). */
+export interface PuzzleLine {
+  id: string;
+  /** Stellung VOR dem ersten Zug. Der erste Zug in `moves` ist der Zug des Gegners. */
+  fen: string;
+  /** Züge in UCI-Notation: Gegner, Lösung, Gegner, Lösung, … */
+  moves: string[];
+}
+
 export interface Puzzle {
   id: string;
   /** Stellung VOR dem ersten Zug. Der erste Zug in `moves` ist der Zug des Gegners. */
@@ -283,4 +292,165 @@ export interface PuzzleAttemptResponse {
   rating: { before: number; after: number; rd: number } | null;
   /** Wiederholungsplan danach: nächster Termin, "learned" (fertig) oder null (keine Wiederholung) */
   review: { dueAt: string; intervalDays: number } | 'learned' | null;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5: Partie-Analyse mit Stockfish und Aufgaben aus eigenen Fehlern
+// ---------------------------------------------------------------------------
+
+/** Engine-Bewertung: Centipawns oder Matt in n Zügen (negativ = wird mattgesetzt). */
+export type Score = { cp: number } | { mate: number };
+
+/** Einstufung eines Zuges nach Verlust an Gewinnwahrscheinlichkeit (5 / 10 / 15 Prozentpunkte). */
+export type MoveClass = 'inaccuracy' | 'mistake' | 'blunder';
+
+export type GamePhase = 'opening' | 'middlegame' | 'endgame';
+
+/** Ein analysierter Halbzug. */
+export interface AnalyzedMove {
+  /** 1 = erster Zug von Weiß */
+  ply: number;
+  san: string;
+  uci: string;
+  /** Bewertung nach dem Zug, aus Sicht von Weiß */
+  eval: Score;
+  /** Gewinnwahrscheinlichkeit für Weiß nach dem Zug (0–100) */
+  win: number;
+  /** Bester Zug der Engine in der Stellung vor dem Zug */
+  bestUci: string | null;
+  bestSan: string | null;
+  /** Genauigkeit des Zuges für den Ziehenden (0–100) */
+  accuracy: number;
+  class: MoveClass | null;
+  phase: GamePhase;
+}
+
+export interface MoveCounts {
+  inaccuracy: number;
+  mistake: number;
+  blunder: number;
+}
+
+/** Kopfdaten einer Partie für Analyse-Ansichten. */
+export interface AnalysisGameInfo {
+  id: string;
+  platform: Platform;
+  playedAt: number;
+  timeClass: TimeClass;
+  color: PieceColor;
+  result: 'win' | 'draw' | 'loss';
+  opponent: string;
+  opponentRating: number | null;
+  myRating: number | null;
+  openingName: string | null;
+  url: string | null;
+}
+
+/** Eine analysierte Partie in Listen. */
+export interface AnalyzedGameSummary extends AnalysisGameInfo {
+  accuracy: number | null;
+  opponentAccuracy: number | null;
+  counts: MoveCounts;
+}
+
+/** Antwort von GET /api/analysis/games/:id. */
+export interface GameAnalysisResponse {
+  game: AnalyzedGameSummary;
+  initialFen: string;
+  /** Gewinnwahrscheinlichkeit für Weiß in der Startstellung */
+  startWin: number;
+  moves: AnalyzedMove[];
+  /** Halbzüge, aus denen eine Trainingsaufgabe wurde */
+  taskPlies: number[];
+  engine: string;
+}
+
+/** Stand der Hintergrund-Analyse. */
+export interface AnalysisStatus {
+  running: boolean;
+  /** Partien in diesem Lauf */
+  total: number;
+  done: number;
+  failed: number;
+  /** Gerade analysierte Partien (bei mehreren Engines mehrere) */
+  current: Array<{ gameId: string; opponent: string; playedAt: number }>;
+  startedAt: number | null;
+  finishedAt: number | null;
+  cancelled: boolean;
+  lastError: string | null;
+  engine: string;
+  workers: number;
+}
+
+export interface PhaseStat extends MoveCounts {
+  phase: GamePhase;
+  /** Eigene Züge in dieser Phase */
+  moves: number;
+  /** Mittlere Zug-Genauigkeit (0–100) */
+  accuracy: number | null;
+}
+
+/** Antwort von GET /api/analysis/summary. */
+export interface AnalysisSummaryResponse {
+  status: AnalysisStatus;
+  coverage: Array<{ timeClass: TimeClass; total: number; analyzed: number }>;
+  /** Kennzahlen der analysierten Partien (eigene Züge) */
+  totals: {
+    games: number;
+    accuracy: number | null;
+    /** pro Partie */
+    perGame: MoveCounts;
+  };
+  byTimeClass: Array<{ timeClass: TimeClass; games: number; accuracy: number | null; perGame: MoveCounts }>;
+  phases: PhaseStat[];
+  /** Mittlere Genauigkeit je Monat (UTC), z. B. "2025-03" */
+  accuracyByMonth: Array<{ month: string; games: number; accuracy: number }>;
+  /** Zuletzt gespielte analysierte Partien, neueste zuerst */
+  games: AnalyzedGameSummary[];
+  tasks: MistakeTaskCounts;
+}
+
+export interface MistakeTaskCounts {
+  total: number;
+  /** Noch nie geübt */
+  fresh: number;
+  /** Wiederholung jetzt fällig */
+  due: number;
+  learned: number;
+}
+
+/** Body von POST /api/analysis/start. */
+export interface AnalysisStartRequest {
+  /** Höchstens so viele noch nicht analysierte Partien, neueste zuerst */
+  limit: number;
+  timeClasses: TimeClass[];
+}
+
+/** Trainingsaufgabe aus einem eigenen Fehler. */
+export interface MistakeTask extends PuzzleLine {
+  gameId: string;
+  /** Halbzug des eigenen Fehlers */
+  ply: number;
+  severity: 'mistake' | 'blunder';
+  phase: GamePhase;
+  /** Was du in der Partie gespielt hast */
+  playedSan: string;
+  bestSan: string;
+  /** Gewinnwahrscheinlichkeit (für dich) mit bestem Zug bzw. nach deinem Zug */
+  winBest: number;
+  winPlayed: number;
+  attempts: number;
+  kind: 'new' | 'review';
+  game: AnalysisGameInfo;
+}
+
+/** Antwort von GET /api/mistakes/next. */
+export interface NextMistakeResponse {
+  task: MistakeTask | null;
+  counts: MistakeTaskCounts;
+}
+
+/** Antwort von POST /api/mistakes/:id/attempt. */
+export interface MistakeAttemptResponse {
+  review: { dueAt: string; intervalDays: number } | 'learned';
 }

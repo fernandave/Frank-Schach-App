@@ -9,6 +9,11 @@ import { z } from 'zod';
 import {
   TIME_CLASS_ORDER,
   type AccountSummary,
+  type AnalysisStatus,
+  type AnalysisSummaryResponse,
+  type GameAnalysisResponse,
+  type MistakeAttemptResponse,
+  type NextMistakeResponse,
   type AccountsResponse,
   type DashboardResponse,
   type NextPuzzleResponse,
@@ -18,6 +23,7 @@ import {
   type Platform,
   type SyncResponse,
   type SyncResult,
+  type TimeClass,
 } from '@schach/shared';
 import type { Db } from './db/client.js';
 import { accounts } from './db/schema.js';
@@ -27,6 +33,8 @@ import { safeSync, syncChesscom, syncLichess } from './services/sync.js';
 import { loadDashboard } from './services/dashboard.js';
 import { THEME_PATTERN, puzzleStats, selectPuzzle } from './services/puzzles.js';
 import { currentRating, nextAutoPuzzle, puzzleProfile, recordAttempt } from './services/puzzleTraining.js';
+import type { AnalysisQueue } from './services/analysisQueue.js';
+import { loadAnalysisSummary, loadGameAnalysis, nextMistakeTask, recordMistakeAttempt } from './services/analysisReport.js';
 
 export interface AppDeps {
   db: Db;
@@ -38,7 +46,31 @@ export interface AppDeps {
     lichessTokenConfigured: boolean;
   };
   logger?: boolean;
+  /** Hintergrund-Analyse mit Stockfish; ohne Angabe ist die Analyse abgeschaltet. */
+  analysis?: AnalysisQueue;
 }
+
+/** Status, wenn keine Engine verdrahtet ist (z. B. in Tests). */
+const NO_ENGINE_STATUS: AnalysisStatus = {
+  running: false,
+  total: 0,
+  done: 0,
+  failed: 0,
+  current: [],
+  startedAt: null,
+  finishedAt: null,
+  cancelled: false,
+  lastError: null,
+  engine: 'keine',
+  workers: 0,
+};
+
+const AnalysisStartBody = z.object({
+  limit: z.number().int().min(1).max(10_000),
+  timeClasses: z.array(z.enum(TIME_CLASS_ORDER as [string, ...string[]])).min(1),
+});
+
+const ExcludeQuery = z.object({ exclude: z.string().max(4000).optional() });
 
 const SyncBody = z
   .object({ platform: z.enum(['chesscom', 'lichess']).optional() })
@@ -157,6 +189,76 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (!result) {
         reply.code(404);
         return { error: `Puzzle ${req.params.id} nicht gefunden.` };
+      }
+      return result;
+    },
+  );
+
+  // ----- Phase 5: Partie-Analyse und Aufgaben aus eigenen Fehlern -----
+
+  const analysisStatus = () => deps.analysis?.status() ?? NO_ENGINE_STATUS;
+
+  app.get('/api/analysis/status', async (): Promise<AnalysisStatus> => analysisStatus());
+
+  app.get('/api/analysis/summary', async (): Promise<AnalysisSummaryResponse> => loadAnalysisSummary(db, analysisStatus()));
+
+  /** Startet die Analyse der neuesten noch nicht analysierten Partien. 409, wenn schon eine läuft. */
+  app.post('/api/analysis/start', async (req, reply): Promise<AnalysisStatus | { error: string }> => {
+    const parsed = AnalysisStartBody.safeParse(req.body);
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: 'Ungültiger Body. Erwartet: { "limit": Zahl ≥ 1, "timeClasses": ["blitz", …] }' };
+    }
+    if (!deps.analysis) {
+      reply.code(503);
+      return { error: 'Keine Engine verfügbar.' };
+    }
+    if (!deps.analysis.start(parsed.data.timeClasses as TimeClass[], parsed.data.limit)) {
+      reply.code(409);
+      return { error: 'Es läuft bereits eine Analyse.' };
+    }
+    return deps.analysis.status();
+  });
+
+  app.post('/api/analysis/cancel', async (): Promise<AnalysisStatus> => {
+    deps.analysis?.cancel();
+    return analysisStatus();
+  });
+
+  app.get<{ Params: { id: string } }>(
+    '/api/analysis/games/:id',
+    async (req, reply): Promise<GameAnalysisResponse | { error: string }> => {
+      const result = loadGameAnalysis(db, req.params.id);
+      if (!result) {
+        reply.code(404);
+        return { error: `Keine Analyse für ${req.params.id}.` };
+      }
+      return result;
+    },
+  );
+
+  /** Nächste Aufgabe aus eigenen Fehlern (fällige Wiederholungen zuerst). */
+  app.get('/api/mistakes/next', async (req, reply): Promise<NextMistakeResponse | { error: string }> => {
+    const parsed = ExcludeQuery.safeParse(req.query);
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: 'Ungültiger Parameter exclude.' };
+    }
+    return nextMistakeTask(db, parsed.data.exclude?.split(',').filter(Boolean).slice(0, 50) ?? []);
+  });
+
+  app.post<{ Params: { id: string } }>(
+    '/api/mistakes/:id/attempt',
+    async (req, reply): Promise<MistakeAttemptResponse | { error: string }> => {
+      const parsed = AttemptBody.safeParse(req.body);
+      if (!parsed.success) {
+        reply.code(400);
+        return { error: 'Ungültiger Body. Erwartet: { "solved": boolean, "timeMs": number }' };
+      }
+      const result = recordMistakeAttempt(db, req.params.id, parsed.data.solved);
+      if (!result) {
+        reply.code(404);
+        return { error: `Aufgabe ${req.params.id} nicht gefunden.` };
       }
       return result;
     },

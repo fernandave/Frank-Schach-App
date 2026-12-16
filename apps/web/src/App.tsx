@@ -2,7 +2,9 @@
  * Hauptseite mit zwei Reitern:
  * - Übersicht: verbundene Accounts mit aktuellen Ratings
  * - Dashboard: Verläufe, Bilanz, Farben, Eröffnungen (Phase 2)
- * - Puzzles: Taktiktraining mit Puzzles aus der Lichess-Datenbank (Phase 3)
+ * - Puzzles: Taktiktraining mit Puzzles aus der Lichess-Datenbank (Phase 3/4)
+ *   und Aufgaben aus eigenen Fehlern (Phase 5)
+ * - Analyse: Stockfish-Analyse eigener Partien (Phase 5)
  * Der Sync-Button lädt Profile, Ratings und neue Partien.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -10,9 +12,10 @@ import type { AccountsResponse, SyncResult } from '@schach/shared';
 import { fetchAccounts, triggerSync } from './api';
 import { AccountCard } from './components/AccountCard';
 import { Dashboard } from './components/dashboard/Dashboard';
-import { PuzzleTrainer } from './components/puzzles/PuzzleTrainer';
+import { PuzzleTrainer, type TrainerMode } from './components/puzzles/PuzzleTrainer';
+import { AnalysisView } from './components/analysis/AnalysisView';
 
-type Tab = 'overview' | 'dashboard' | 'puzzles';
+type Tab = 'overview' | 'dashboard' | 'puzzles' | 'analysis';
 
 export function App() {
   const [data, setData] = useState<AccountsResponse | null>(null);
@@ -21,6 +24,17 @@ export function App() {
   const [syncResults, setSyncResults] = useState<SyncResult[] | null>(null);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [reloadKey, setReloadKey] = useState(0);
+  // Verknüpfungen zwischen den Reitern: Partie-Analyse öffnen bzw. eigene Fehler üben
+  const [openGame, setOpenGame] = useState<{ id: string; ply?: number } | null>(null);
+  const [trainer, setTrainer] = useState<{ mode: TrainerMode; key: number }>({ mode: 'auto', key: 0 });
+  const showGame = useCallback((id: string, ply?: number) => {
+    setOpenGame({ id, ply });
+    setTab('analysis');
+  }, []);
+  const practiceMistakes = useCallback(() => {
+    setTrainer((t) => ({ mode: 'mistakes', key: t.key + 1 }));
+    setTab('puzzles');
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -105,6 +119,9 @@ export function App() {
         <button className="tab" role="tab" aria-selected={tab === 'puzzles'} onClick={() => setTab('puzzles')}>
           Puzzles
         </button>
+        <button className="tab" role="tab" aria-selected={tab === 'analysis'} onClick={() => setTab('analysis')}>
+          Analyse
+        </button>
         <button className="tab" role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>
           Aktuelle Ratings
         </button>
@@ -117,7 +134,8 @@ export function App() {
         </div>
       )}
       {tab === 'dashboard' && <Dashboard reloadKey={reloadKey} />}
-      {tab === 'puzzles' && <PuzzleTrainer />}
+      {tab === 'puzzles' && <PuzzleTrainer key={trainer.key} initialMode={trainer.mode} onOpenGame={showGame} />}
+      {tab === 'analysis' && <AnalysisView openGame={openGame} onOpenGame={setOpenGame} onPractice={practiceMistakes} />}
 
       {data && !data.lichessTokenConfigured && (
         <p className="hint">

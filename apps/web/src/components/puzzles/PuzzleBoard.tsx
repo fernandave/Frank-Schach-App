@@ -8,10 +8,10 @@
  * Gewertet wird wie bei Lichess: Der erste falsche Zug oder ein Hinweis
  * zählt sofort als nicht gelöst; man darf aber weiterprobieren.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Chessboard, type PieceDropHandlerArgs, type SquareHandlerArgs } from 'react-chessboard';
-import type { Puzzle, PuzzleAttemptResponse } from '@schach/shared';
-import { PuzzleSession, themeLabel } from '@schach/shared/puzzle';
+import type { PuzzleLine } from '@schach/shared';
+import { PuzzleSession } from '@schach/shared/puzzle';
 
 /** Pause, bevor der Gegner zieht (ms) */
 const OPPONENT_DELAY = 500;
@@ -35,49 +35,21 @@ const MOVE_DOT: CSSProperties = { background: 'radial-gradient(circle, rgba(0,0,
 const CAPTURE_RING: CSSProperties = { background: 'radial-gradient(circle, transparent 60%, rgba(0,0,0,0.25) 62%)' };
 
 interface Props {
-  puzzle: Puzzle;
+  puzzle: PuzzleLine;
   /** Wird pro Puzzle genau einmal aufgerufen, sobald das Ergebnis feststeht. */
   onResult: (puzzleId: string, solved: boolean, timeMs: number) => void;
   onNext: () => void;
-  /** "review" = Wiederholung eines früher nicht gelösten Puzzles */
-  kind: 'new' | 'review';
-  /** Gezielt geübtes Thema (Automatik-Modus); wird erst nach dem Lösen genannt */
-  focusTheme: string | null;
-  /** Antwort des Servers auf den Versuch (Rating-Änderung, Wiederholungsplan) */
-  outcome: PuzzleAttemptResponse | null;
+  /** Über der Farbanzeige, z. B. Chips wie "Wiederholung" */
+  header?: (finished: boolean) => ReactNode;
+  /** Unter der Statusmeldung, z. B. Rating-Änderung (Antwort des Servers) */
+  outcome?: ReactNode;
+  /** Unter den Knöpfen: Infos zum Puzzle (vor/nach dem Lösen) */
+  details?: (finished: boolean) => ReactNode;
+  /** Text der Statuszeile, wenn der Spieler am Zug ist */
+  prompt?: string;
 }
 
-const dayCount = (iso: string) => Math.max(1, Math.round((Date.parse(iso) - Date.now()) / (24 * 60 * 60 * 1000)));
-
-/** Text zum Ergebnis: Rating-Änderung und Wiederholungsplan. */
-function OutcomeText({ outcome }: { outcome: PuzzleAttemptResponse }) {
-  const delta = outcome.rating ? outcome.rating.after - outcome.rating.before : 0;
-  return (
-    <div className="outcome">
-      {outcome.rating ? (
-        <div>
-          Dein Rating: {outcome.rating.before} → <strong>{outcome.rating.after}</strong>{' '}
-          <span className={delta > 0 ? 'delta-up' : delta < 0 ? 'delta-down' : ''}>
-            ({delta > 0 ? `+${delta}` : delta})
-          </span>
-        </div>
-      ) : (
-        <div className="muted" style={{ margin: 0 }}>
-          Wiederholung: zählt nicht fürs Rating.
-        </div>
-      )}
-      {outcome.review === 'learned' && <div>Gelernt! Dieses Puzzle kommt nicht wieder.</div>}
-      {outcome.review && outcome.review !== 'learned' && (
-        <div>
-          Kommt in {dayCount(outcome.review.dueAt) === 1 ? '1 Tag' : `${dayCount(outcome.review.dueAt)} Tagen`} zur
-          Wiederholung.
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function PuzzleBoard({ puzzle, onResult, onNext, kind, focusTheme, outcome }: Props) {
+export function PuzzleBoard({ puzzle, onResult, onNext, header, outcome, details, prompt }: Props) {
   const session = useMemo(() => new PuzzleSession(puzzle), [puzzle]);
   const [, setVersion] = useState(0);
   const rerender = () => setVersion((v) => v + 1);
@@ -141,10 +113,10 @@ export function PuzzleBoard({ puzzle, onResult, onNext, kind, focusTheme, outcom
   }
 
   function attempt(from: string, to: string): boolean {
-    const outcome = session.tryMove(from, to);
+    const result = session.tryMove(from, to);
     setSelected(null);
-    if (outcome.kind === 'illegal') return false;
-    if (outcome.kind === 'wrong') {
+    if (result.kind === 'illegal') return false;
+    if (result.kind === 'wrong') {
       setFeedback('wrong');
       setWrongSquare(to);
       later(() => setWrongSquare(null), 600);
@@ -153,7 +125,7 @@ export function PuzzleBoard({ puzzle, onResult, onNext, kind, focusTheme, outcom
     }
     setHintSquare(null);
     rerender();
-    if (outcome.kind === 'solved') {
+    if (result.kind === 'solved') {
       finish();
     } else {
       setFeedback('correct');
@@ -247,20 +219,15 @@ export function PuzzleBoard({ puzzle, onResult, onNext, kind, focusTheme, outcom
       </div>
 
       <aside className="card puzzle-side">
-        {kind === 'review' && <span className="chip chip-strong">↻ Wiederholung</span>}
-        {kind === 'new' && focusTheme && (
-          <span className="chip chip-strong" title="Nach deinen Schwächen ausgewählt">
-            {finished ? `Fokus-Thema: ${themeLabel(focusTheme)}` : 'Fokus-Thema (wird nach dem Lösen verraten)'}
-          </span>
-        )}
+        {header?.(finished)}
         <p className="muted" style={{ margin: 0 }}>
           Du spielst
         </p>
         <h3 style={{ marginTop: 0 }}>{colorText}</h3>
         <p className={`message ${feedback === 'wrong' ? 'error' : feedback === 'solved' ? 'ok' : feedback === 'failed' ? 'warn' : ''}`} role="status">
-          {FEEDBACK_TEXT[feedback]}
+          {feedback === 'yourTurn' && prompt ? prompt : FEEDBACK_TEXT[feedback]}
         </p>
-        {outcome && <OutcomeText outcome={outcome} />}
+        {outcome}
 
         <div className="button-row">
           <button className="button secondary" onClick={showHint} disabled={!playerTurn}>
@@ -274,38 +241,7 @@ export function PuzzleBoard({ puzzle, onResult, onNext, kind, focusTheme, outcom
           </button>
         </div>
 
-        <dl className="puzzle-info">
-          <dt>Puzzle-Rating</dt>
-          <dd>{finished ? puzzle.rating : '???'}</dd>
-          <dt>Themen</dt>
-          <dd>
-            {finished
-              ? puzzle.themes.map((t) => (
-                  <span key={t} className="chip">
-                    {themeLabel(t)}
-                  </span>
-                ))
-              : 'werden nach dem Lösen angezeigt'}
-          </dd>
-          {finished && (
-            <>
-              <dt>Links</dt>
-              <dd>
-                <a href={`https://lichess.org/training/${puzzle.id}`} target="_blank" rel="noreferrer" className="username">
-                  Puzzle auf Lichess
-                </a>
-                {puzzle.gameUrl && (
-                  <>
-                    {' · '}
-                    <a href={puzzle.gameUrl} target="_blank" rel="noreferrer" className="username">
-                      Originalpartie
-                    </a>
-                  </>
-                )}
-              </dd>
-            </>
-          )}
-        </dl>
+        {details?.(finished)}
       </aside>
     </div>
   );

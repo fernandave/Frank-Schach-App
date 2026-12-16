@@ -567,3 +567,144 @@ h1 {
 .rate-bar > div:only-child {
   border-radius: 4px;
 }
+
+/* ---------- Phase 5: Partie-Analyse ---------- */
+
+:root {
+  /* Geordnete Schwere-Skala: Ungenauigkeit → Fehler → Patzer */
+  --sev-inaccuracy: #a87d00;
+  --sev-mistake: #c95f0a;
+  --sev-blunder: #d12f2f;
+  --eval-line: #6a6f76;
+  --eval-fill: rgba(106, 111, 118, 0.22);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sev-inaccuracy: #e6bb3c;
+    --sev-mistake: #f28b3c;
+    --sev-blunder: #f26464;
+    --eval-line: #b5bac0;
+    --eval-fill: rgba(220, 224, 228, 0.22);
+  }
+}
+
+.progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent);
+}
+
+.checks {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.checks legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.link-button:disabled {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
+}
+
+.tile .unit {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.data-table.compact td,
+.data-table.compact th {
+  padding: 4px 8px;
+}
+.data-table.clickable tbody tr {
+  cursor: pointer;
+}
+.data-table.clickable tbody tr:hover,
+.data-table.clickable tbody tr:focus-visible {
+  background: var(--grid);
+  outline: none;
+}
+
+.move-info {
+  border-left: 3px solid var(--border);
+  padding: 4px 10px;
+  min-height: 3.2em;
+}
+
+.move-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.move-row {
+  display: grid;
+  grid-template-columns: 2.6em 1fr 1fr;
+  align-items: center;
+}
+.move-no {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+  padding-right: 6px;
+}
+.move {
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.move.mine {
+  font-weight: 600;
+}
+.move:hover {
+  background: var(--grid);
+}
+.move.active {
+  background: var(--accent);
+  color: var(--card);
+}
+.move.active .glyph {
+  color: var(--card) !important;
+}
+.move .glyph {
+  margin-left: 2px;
+  font-weight: 700;
+}
+.move .task-mark {
+  margin-left: 4px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.move.active .task-mark {
+  color: var(--card);
+}

@@ -13,9 +13,11 @@
   "dependencies": {
     "@schach/shared": "*",
     "better-sqlite3": "^13.2.0",
+    "chess.js": "^1.4.0",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
+    "stockfish": "^19.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
